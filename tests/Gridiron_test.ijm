@@ -43,6 +43,7 @@ method = "watershed"; channel = "grays";
 minSize = 25; maxSize = "Infinity"; minCirc = 0.5; maxAspect = 2.5;
 meanCirc = 0.85; openIters = 3; clumpMode = "local"; dropSmall = 0;
 plateMM = 110; notes = "a note, with a comma";
+maxWellFrac = 0.35; maxClump = 20; nOutside = 4;
 
 // -- where the evidence is thinnest -------------------------------------------
 // A clump estimate inherits whatever the colony scale got wrong, so the well
@@ -70,17 +71,21 @@ stale = getFileList(tmp);
 for(i = 0; i < stale.length; i++) dummy = File.delete(tmp + stale[i]);
 
 csv = tmp + "wells.csv";
-coiCsvStart(csv, "timestamp,tool,version,image,well,row,col,colonies,auto_colonies," +
-                 "particles,well_scale_colonies,largest_clump," +
-                 "grid_rows,grid_cols,threshold_low,threshold_high,method,channel," +
-                 "min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations," +
-                 "clump_mode,drop_small,plate_scale_colonies,plate_scale_mean_area," +
-                 "grid_mm,notes");
+// The shipped header, spliced in from src/Gridiron.ijm with the functions, so
+// a column added to it and not to writeWellRows fails here.
+coiCsvStart(csv, gridHeader());
 notes = "plain";
 writeWellRows("plate-one.jpg", counts, counts, newArray(1,2,3,4,5,6),
-              scaleCounts, newArray(1,1,1,1,1,1));
+              scaleCounts, newArray(1,1,1,1,1,1), newArray(0,0,1,0,0,0),
+              newArray(0.1, 0.2, 0.9, 0.1, 0.1, 0.1));
 lines = split(File.openAsString(csv), "\n");
 check("a row per well plus the header", lines.length, 7);
+// Assigned first: IJ1 will not index the result of a call in place
+// ("')' expected" at the '[').
+third = split(lines[3], ",");
+check("crowded flag reaches the row", third[12], "1");
+check("largest blob fraction reaches the row", third[13], "0.900");
+check("particles outside wells reaches the row", third[14], "4");
 
 head = split(lines[0], ",");
 first = split(lines[1], ",");
@@ -103,7 +108,8 @@ csv = tmp + "commas.csv";
 notes = "a note, with a comma";
 coiCsvStart(csv, "header");
 writeWellRows("plate, one.jpg", counts, counts, newArray(1,2,3,4,5,6),
-              scaleCounts, newArray(1,1,1,1,1,1));
+              scaleCounts, newArray(1,1,1,1,1,1), newArray(0,0,0,0,0,0),
+              newArray(6));
 raw = split(File.openAsString(csv), "\n");
 check("comma in the filename is quoted", has(raw[1], "\"plate, one.jpg\""), 1);
 check("comma in the note is quoted", has(raw[1], "\"a note, with a comma\""), 1);
@@ -132,8 +138,14 @@ check("no file created", File.exists(nowhere), 0);
 // Needs an image to draw on, but nothing interactive.
 newImage("receipt", "RGB black", 600, 400, 1);
 Overlay.remove;
-drawCellCounts(newArray(1, 2, 3, 4, 5, 6), 600, 400);
+drawCellCounts(newArray(1, 2, 3, 4, 5, 6), newArray(0, 0, 0, 0, 0, 0), 600, 400);
 check("one label per well", Overlay.size, 6);
+
+// A well holding growth too dense to count is marked, because its number is
+// then a floor rather than a count.
+Overlay.remove;
+drawCellCounts(newArray(1, 2, 3, 4, 5, 6), newArray(0, 1, 0, 0, 0, 0), 600, 400);
+check("crowded wells still get a label", Overlay.size, 6);
 close();
 
 // A 24-column grid must still produce legible, clamped type rather than a
@@ -141,7 +153,7 @@ close();
 newImage("tiny", "RGB black", 240, 160, 1);
 Overlay.remove;
 tinyCounts = newArray(6);
-drawCellCounts(tinyCounts, 240, 160);
+drawCellCounts(tinyCounts, newArray(6), 240, 160);
 check("labels drawn on a small plate too", Overlay.size, 6);
 close();
 

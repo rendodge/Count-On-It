@@ -72,12 +72,12 @@ Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addMessage("The grid:");
 	Dialog.addNumber("Rows:", coiRecallNum("grid.rows", 8));
 	Dialog.addNumber("Columns:", coiRecallNum("grid.cols", 12));
-	// Drawing insets only. Particles are assigned to wells by the plain
-	// division of the rectangle, so a colony landing in a gap still counts for
-	// the nearer well rather than being lost.
-	Dialog.addNumber("Gap between wells (px, drawing only):",
+	// These decide what is counted, not just what is drawn. A particle must
+	// fall INSIDE a drawn well rectangle; growth in a gap, in the border, or
+	// off the grid belongs to no well and is counted nowhere.
+	Dialog.addNumber("Gap between wells (px, excluded from counting):",
 	                 coiRecallNum("grid.gap", 10));
-	Dialog.addNumber("Border inset at the edges (px, drawing only):",
+	Dialog.addNumber("Border inset at the edges (px, excluded from counting):",
 	                 coiRecallNum("grid.border", 30));
 
 	Dialog.addMessage("Particle filter:");
@@ -108,6 +108,21 @@ Dialog.create("GRIDIRON " + coiVersion());
 	// structuring element. 0 disables it, which is what 2beta did.
 	Dialog.addNumber("Open iterations (removes thin reflections):",
 	                 coiRecallNum("grid.open", 3));
+
+	Dialog.addMessage("Growth too dense to count:");
+	// Confluent growth and merged lawns have no colony structure left in them,
+	// so dividing their area by a typical colony is arithmetic on a number that
+	// does not mean anything. Two independent rules refuse the guess instead;
+	// 0 disables either.
+	//
+	// By AREA, which needs no scale and so cannot be thrown off by one: a blob
+	// covering this much of a well is a lawn, not a countable clump.
+	Dialog.addNumber("Reject a blob covering this much of a well (0 = off):",
+	                 coiRecallNum("grid.maxfrac", 0.35));
+	// By ESTIMATE, which catches a long merged streak that covers little of any
+	// one well but would still be reported as a confident large number.
+	Dialog.addNumber("Reject a blob estimated above this many colonies (0 = off):",
+	                 coiRecallNum("grid.maxclump", 20));
 
 	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
 	                 coiRecall("grid.method", "watershed"));
@@ -143,6 +158,8 @@ maxAspect   = Dialog.getNumber();
 meanCirc    = Dialog.getNumber();
 perCell     = Dialog.getNumber();
 openIters   = Dialog.getNumber();
+maxWellFrac = Dialog.getNumber();
+maxClump    = Dialog.getNumber();
 plateMM     = Dialog.getNumber();
 
 dropSmall   = Dialog.getCheckbox();
@@ -168,6 +185,8 @@ coiPrefSet("grid.maxaspect", maxAspect);
 coiPrefSet("grid.meancirc", meanCirc);
 coiPrefSet("grid.percell", perCell);
 coiPrefSet("grid.open", openIters);
+coiPrefSet("grid.maxfrac", maxWellFrac);
+coiPrefSet("grid.maxclump", maxClump);
 coiPrefSet("grid.platemm", plateMM);
 coiPrefSet("grid.dropsmall", dropSmall);
 coiPrefSet("grid.manual", allowManual);
@@ -235,12 +254,7 @@ coiPrefSet("grid.outdir", outDir);
 stamp    = coiFileStamp();
 csv      = coiUniquePath(outDir, "Gridiron-wells_" + stamp, ".csv");
 widePath = coiUniquePath(outDir, "Gridiron-matrix_" + stamp, ".csv");
-coiCsvStart(csv, "timestamp,tool,version,image,well,row,col,colonies,auto_colonies," +
-                 "particles,well_scale_colonies,largest_clump," +
-                 "grid_rows,grid_cols,threshold_low,threshold_high,method,channel," +
-                 "min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations," +
-                 "clump_mode,drop_small,plate_scale_colonies,plate_scale_mean_area," +
-                 "grid_mm,notes");
+coiCsvStart(csv, gridHeader());
 
 wideNames = newArray(0);                 // image names, one per accepted plate
 wideCells = newArray(cells);             // ",n,n,n..." accumulated per well
@@ -321,6 +335,10 @@ for(n = 0; n < list.length; n++){
 		cellParts    = newArray(cells);
 		cellScale    = newArray(cells);
 		cellBiggest  = newArray(cells);
+		cellCrowded  = newArray(cells);
+		cellFrac     = newArray(cells);
+		nOutside = 0;
+		nCrowded = 0;
 		total = 0;
 		if(nResults == 0){
 			notes = "no particles found";
@@ -331,37 +349,90 @@ for(n = 0; n < list.length; n++){
 			partX   = coiResultsColumn("X");
 			partY   = coiResultsColumn("Y");
 
+			// Which well each particle is in, gap and border excluded.
+			cellOf   = coiAssignCells(partX, partY, cols, rows, gap, border,
+			                          0, 0, gridW, gridH);
+			wellArea = (gridW / cols) * (gridH / rows);
+
+			// Rejections in two passes, because the second rule needs a count
+			// and the first does not.
+			//
+			// Pass 1 is geometric and settles before anything is counted, so a
+			// lawn or a stray colony in the border cannot set the colony scale
+			// that every clump estimate is then divided by:
+			//    1 = in a gap, in the border, or off the grid
+			//    2 = covering too much of a well to be countable
+			rejected = newArray(nResults);
+			for(k = 0; k < nResults; k++){
+				if(cellOf[k] < 0) rejected[k] = 1;
+				else if(maxWellFrac > 0 && areas[k] > maxWellFrac * wellArea)
+					rejected[k] = 2;
+			}
+
+			keptAreas = coiKeepWhereZero(areas, rejected);
+			keptCircs = coiKeepWhereZero(circs, rejected);
+			keptAsp   = coiKeepWhereZero(aspects, rejected);
+			keptCell  = coiKeepWhereZero(cellOf, rejected);
+
 			// A typical colony area from each particle's own WELL. Empty unless
 			// the well-local mode is chosen, and ignored by the other modes.
 			localScale = newArray(0);
 			if(clumpMode == "local"){
-				localScale = coiLocalColonyAreas(areas, circs, partX, partY, meanCirc,
-				                                 cols, rows, perCell,
-				                                 0, 0, gridW, gridH);
+				localScale = coiLocalAreasByCell(keptAreas, keptCircs, keptCell,
+				                                 cells, meanCirc, perCell);
 			}
 
 			// The whole plate at once - the same call Circus makes, so the two
 			// tools cannot drift apart. No rim rejection: a rectangular plate
 			// has no circular rim for a streak to follow, and Open iterations
 			// is what removes thin reflections here.
-			counts = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect,
-			                          clumpMode, dropSmall, localScale);
+			kept   = coiCountColonies(keptAreas, keptCircs, keptAsp,
+			                          meanCirc, maxAspect, clumpMode, dropSmall,
+			                          localScale);
+			counts = coiScatterWhereZero(kept, rejected);
 
-			ones  = newArray(nResults);
-			for(k = 0; k < ones.length; k++) ones[k] = 1;
-			// NOT named "round": assigning to it would shadow IJ1's own
-			// round() function, which this file calls.
+			// Pass 2: a blob the counter would report as a large, confident
+			// number. It covers little of any one well - a merged streak
+			// across several - but the number is a division, not a count, and
+			// past some size that division means nothing.
+			if(maxClump > 0){
+				for(k = 0; k < nResults; k++){
+					if(rejected[k] == 0 && counts[k] > maxClump){
+						rejected[k] = 2;
+						counts[k]   = 0;
+					}
+				}
+			}
+
+			// Per-particle tallies, all respecting the rejections.
+			ones       = newArray(nResults);
 			roundFlags = coiIndicator(circs, meanCirc);
+			crowded    = newArray(nResults);
+			for(k = 0; k < nResults; k++){
+				if(rejected[k] == 1) nOutside = nOutside + 1;
+				if(rejected[k] == 2){ crowded[k] = 1; nCrowded = nCrowded + 1; }
+				if(rejected[k] != 0) roundFlags[k] = 0;
+				else                 ones[k] = 1;
+			}
 
-			cellCounts  = coiCellSums(counts, partX, partY, cols, rows, 0, 0, gridW, gridH);
-			cellParts   = coiCellSums(ones,   partX, partY, cols, rows, 0, 0, gridW, gridH);
-			cellScale   = coiCellSums(roundFlags, partX, partY, cols, rows, 0, 0, gridW, gridH);
-			cellBiggest = coiCellMaxima(counts, partX, partY, cols, rows, 0, 0, gridW, gridH);
+			cellCounts  = coiCellSums(counts, cellOf, cells);
+			cellParts   = coiCellSums(ones, cellOf, cells);
+			cellScale   = coiCellSums(roundFlags, cellOf, cells);
+			cellCrowded = coiCellSums(crowded, cellOf, cells);
+			cellBiggest = coiCellMaxima(counts, cellOf, cells);
+
+			// How much of its well the largest particle covered, rejected ones
+			// included. This is what the area rule is thresholded against, so
+			// recording it makes the threshold tunable from a run that has
+			// already happened instead of by eye: sort the file by this column
+			// and see where countable wells stop and lawns begin.
+			fracs = newArray(nResults);
+			for(k = 0; k < nResults; k++) fracs[k] = areas[k] / wellArea;
+			cellFrac = coiCellMaxima(fracs, cellOf, cells);
 
 			total = coiSum(cellCounts);
 			if(total <= 0) notes = "colonies not detected";
-			streaks = newArray(nResults);        // nothing is flagged here
-			coiMarkColonies(counts, streaks);
+			coiMarkColonies(counts, rejected);
 		}
 		autoCounts = Array.copy(cellCounts);
 		autoTotal  = total;
@@ -373,7 +444,7 @@ for(n = 0; n < list.length; n++){
 		run("Select All");
 		coiDrawGrid(rows, cols, gap, border, "cyan");
 		run("Select None");
-		drawCellCounts(cellCounts, gridW, gridH);
+		drawCellCounts(cellCounts, cellCrowded, gridW, gridH);
 		run("Set Scale...", "distance=" + gridW + " known=" + plateMM + " unit=mm");
 
 		// --- 6b. corrections by hand ------------------------------------------
@@ -411,7 +482,8 @@ for(n = 0; n < list.length; n++){
 				}
 				run("Select None");
 			}
-			cellCounts  = coiCellTotalsFromRois(cols, rows, 0, 0, gridW, gridH);
+			cellCounts  = coiCellTotalsFromRois(cols, rows, gap, border,
+			                                    0, 0, gridW, gridH);
 			total       = coiSum(cellCounts);
 			manualDelta = total - autoTotal;
 			// The numbers printed on the receipt must be the corrected ones.
@@ -420,7 +492,7 @@ for(n = 0; n < list.length; n++){
 			run("Select All");
 			coiDrawGrid(rows, cols, gap, border, "cyan");
 			run("Select None");
-			drawCellCounts(cellCounts, gridW, gridH);
+			drawCellCounts(cellCounts, cellCrowded, gridW, gridH);
 			roiManager("Show All with labels");
 		}
 
@@ -450,6 +522,8 @@ for(n = 0; n < list.length; n++){
 		                  manualDelta + ".\n" +
 		                  "Plate scale set by " + COI_SCALE_N + " round particle(s), " +
 		                  "mean area " + d2s(COI_SCALE_MEAN, 0) + ".\n" +
+		                  nOutside + " ignored as outside a well (magenta); " +
+		                  nCrowded + " too dense to count (orange).\n" +
 		                  thinnest);
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
@@ -463,7 +537,8 @@ for(n = 0; n < list.length; n++){
 		}
 
 		saveAs("Jpeg", outDir + File.nameWithoutExtension + suffix);
-		writeWellRows(list[n], cellCounts, autoCounts, cellParts, cellScale, cellBiggest);
+		writeWellRows(list[n], cellCounts, autoCounts, cellParts, cellScale,
+		              cellBiggest, cellCrowded, cellFrac);
 		wideNames = Array.concat(wideNames, list[n]);
 		for(c = 0; c < cells; c++) wideCells[c] = wideCells[c] + "," + cellCounts[c];
 		grand = grand + total;
@@ -505,11 +580,17 @@ function gridStep(label){
 	// operator with no way to continue; and the grid is drawn on the mouse
 	// RELEASE and nowhere else, so it never appears under the cursor half way
 	// through sizing the box.
+	// The whole image by default: Croptactular has already straightened and
+	// cropped each plate, so the frame IS the grid and there is nothing to trim.
+	// SPACE alone accepts it. A box adjusted on one image carries to the next,
+	// clamped to the frame in case the images are not all the same size.
+	getDimensions(iw, ih, ich, isl, ifr);
 	if(seedW <= 0){
-		getDimensions(iw, ih, ich, isl, ifr);
-		makeRectangle(0.05 * iw, 0.05 * ih, 0.9 * iw, 0.9 * ih);
+		makeRectangle(0, 0, iw, ih);
 	} else {
-		makeRectangle(seedX, seedY, seedW, seedH);
+		bx = maxOf(0, minOf(seedX, iw - 1));
+		by = maxOf(0, minOf(seedY, ih - 1));
+		makeRectangle(bx, by, minOf(seedW, iw - bx), minOf(seedH, ih - by));
 	}
 	setTool("rectangle");
 	Overlay.remove;
@@ -607,21 +688,31 @@ function gridironPuddle(){
 
 // -------------------------------------------------------------- the receipt --
 
-function drawCellCounts(counts, w, h){
+function drawCellCounts(counts, crowded, w, h){
 	// The per-well number, at the top left of each well. Sized to the cell, so
 	// it stays legible whether the plate is 2 x 3 or 16 x 24.
+	//
+	// A well holding growth too dense to count gets a trailing "!", because its
+	// number is then a FLOOR - the countable colonies only, with the orange
+	// blob left out. Without the mark a half-confluent well would read as a
+	// confident low count.
 	cw = w / cols;
 	ch = h / rows;
 	pt = round(minOf(cw, ch) / 4);
 	if(pt < 12) pt = 12;
 	if(pt > 72) pt = 72;
-	setColor("cyan");
 	setFont("SansSerif", pt, "bold");
 	for(j = 0; j < rows; j++){
 		for(i = 0; i < cols; i++){
 			c = j * cols + i;
-			Overlay.drawString("" + counts[c],
-			                   cw * i + border, ch * j + border + pt);
+			label = "" + counts[c];
+			if(crowded[c] > 0){
+				label = label + "!";
+				setColor("orange");
+			} else {
+				setColor("cyan");
+			}
+			Overlay.drawString(label, cw * i + border, ch * j + border + pt);
 		}
 	}
 	Overlay.show();
@@ -648,13 +739,28 @@ function thinnestWell(scaleCounts, counts){
 
 // ---------------------------------------------------------------- results --
 
-function writeWellRows(image, counts, autos, parts, scaleCounts, biggest){
+function gridHeader(){
+	// Beside writeWellRows on purpose, and below the splice marker, so the test
+	// suite checks the SHIPPED header against the shipped row. A column added
+	// to one and not the other then fails a test rather than a spreadsheet.
+	return "timestamp,tool,version,image,well,row,col,colonies,auto_colonies," +
+	       "particles,well_scale_colonies,largest_clump,crowded_blobs," +
+	       "largest_blob_well_fraction," +
+	       "particles_outside_wells,grid_rows,grid_cols,threshold_low,threshold_high," +
+	       "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ," +
+	       "open_iterations,max_well_fraction,max_clump,clump_mode,drop_small," +
+	       "plate_scale_colonies,plate_scale_mean_area,grid_mm,notes";
+}
+
+function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
+                       crowded, fracs){
 	// One row per well, appended as each plate is accepted so an interrupted
 	// batch still leaves its finished plates on disk.
-	settings = "," + rows + "," + cols + "," + lowCut + "," + highCut + "," +
+	settings = "," + nOutside + "," + rows + "," + cols + "," + lowCut + "," + highCut + "," +
 	           coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 	           minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
 	           maxAspect + "," + meanCirc + "," + openIters + "," +
+	           maxWellFrac + "," + maxClump + "," +
 	           coiCsvEscape(clumpMode) + "," + dropSmall + "," +
 	           COI_SCALE_N + "," + d2s(COI_SCALE_MEAN, 1) + "," + plateMM + "," +
 	           coiCsvEscape(notes);
@@ -666,7 +772,8 @@ function writeWellRows(image, counts, autos, parts, scaleCounts, biggest){
 			      coiCsvEscape(image) + "," + coiWellLabel(j, i) + "," +
 			      (j + 1) + "," + (i + 1) + "," +
 			      counts[c] + "," + autos[c] + "," + parts[c] + "," +
-			      scaleCounts[c] + "," + biggest[c] + settings;
+			      scaleCounts[c] + "," + biggest[c] + "," + crowded[c] + "," +
+			      d2s(fracs[c], 3) + settings;
 			coiCsvAppend(csv, row);
 		}
 	}

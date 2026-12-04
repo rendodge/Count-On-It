@@ -292,45 +292,91 @@ check("8x12 cell H12", coiCellIndex(1195, 795, 12, 8, 0, 0, 1200, 800), 95);
 check("offset origin", coiCellIndex(105, 105, 2, 2, 100, 100, 200, 200), 0);
 check("offset origin far cell", coiCellIndex(295, 295, 2, 2, 100, 100, 200, 200), 3);
 
-// -- gathering per-particle results into wells --------------------------------
-// A 2 x 2 grid over a 100 x 100 frame. Four particles, one per quadrant, plus a
-// second in the top-left.
-pv = newArray(1, 3, 5, 7, 2);
-px = newArray(10, 90, 10, 90, 20);
-py = newArray(10, 10, 90, 90, 20);
-sums = coiCellSums(pv, px, py, 2, 2, 0, 0, 100, 100);
-check("cell sums top left",  sums[0], 3);
-check("cell sums top right", sums[1], 3);
-check("cell sums bottom left",  sums[2], 5);
-check("cell sums bottom right", sums[3], 7);
-check("cell sums length", sums.length, 4);
+// -- where a well actually is --------------------------------------------------
+// coiCellRect is the ONE definition, used both to draw the grid and to decide
+// which particles are in it, so what is outlined is what gets counted.
+// A 2 x 2 grid on a 100 x 100 frame, gap 10, border 20:
+//   column 0 spans x 20 .. 45   (border in, half the gap out)
+//   column 1 spans x 55 .. 80
+r00 = coiCellRect(0, 0, 2, 2, 10, 20, 0, 0, 100, 100);
+check("cell rect x", r00[0], 20);
+check("cell rect y", r00[1], 20);
+check("cell rect width", r00[2], 25);
+check("cell rect height", r00[3], 25);
+r11 = coiCellRect(1, 1, 2, 2, 10, 20, 0, 0, 100, 100);
+check("far cell rect x", r11[0], 55);
+check("far cell rect width", r11[2], 25);
+// No gap, no border: the cells tile the frame exactly.
+tile = coiCellRect(1, 1, 2, 2, 0, 0, 0, 0, 100, 100);
+check("no insets tiles the frame", "" + tile[0] + "," + tile[2], "50,50");
 
-maxes = coiCellMaxima(pv, px, py, 2, 2, 0, 0, 100, 100);
+// -- which well a particle is in -----------------------------------------------
+// The rule the plate image forced: growth in a gap, in the border, or off the
+// grid belongs to NO well. Clamping it to the nearest one credited border
+// growth and stray colonies below the last row to wells they were not in.
+ax = newArray(30, 60, 50,  5, 95, 30);
+ay = newArray(30, 60, 30, 30, 95, 50);
+//              A1   B2  gap  border  outside  gap
+owned = coiAssignCells(ax, ay, 2, 2, 10, 20, 0, 0, 100, 100);
+check("inside the first well", owned[0], 0);
+check("inside the last well", owned[1], 3);
+check("in the gap belongs to no well", owned[2], -1);
+check("in the border belongs to no well", owned[3], -1);
+check("past the border belongs to no well", owned[4], -1);
+check("in the horizontal gap belongs to no well", owned[5], -1);
+
+// With no gap and no border every particle lands in a well.
+tight = coiAssignCells(ax, ay, 2, 2, 0, 0, 0, 0, 100, 100);
+outs = 0;
+for(i = 0; i < tight.length; i++){ if(tight[i] < 0) outs++; }
+check("no insets means nothing is excluded", outs, 0);
+
+// -- gathering per-particle results into wells --------------------------------
+// A 2 x 2 grid. Four particles, one per well, plus a second in the first well
+// and one that belongs to no well at all.
+pv = newArray(1, 3, 5, 7, 2, 99);
+pc = newArray(0, 1, 2, 3, 0, -1);
+sums = coiCellSums(pv, pc, 4);
+check("cell sums first well",  sums[0], 3);
+check("cell sums second well", sums[1], 3);
+check("cell sums third well",  sums[2], 5);
+check("cell sums fourth well", sums[3], 7);
+check("cell sums length", sums.length, 4);
+check("a particle in no well is counted nowhere", coiSum(sums), 18);
+
+maxes = coiCellMaxima(pv, pc, 4);
 check("cell maxima keeps the largest clump", maxes[0], 2);
 check("cell maxima elsewhere", maxes[3], 7);
-
-// A particle outside the frame is clamped into the nearest well rather than
-// dropped - a colony sitting in the border inset still belongs to a well.
-// arr1(), not newArray(v): newArray(4) is FOUR ZEROS, not one element holding
-// 4, and newArray(-50) is a negative array size. Caught here twice.
-edge = coiCellSums(arr1(4), arr1(-50), arr1(-50), 2, 2, 0, 0, 100, 100);
-check("outside particle clamps inward", edge[0], 4);
+check("cell maxima ignores the homeless particle", maxes[0], 2);
 
 // An empty plate gives a zero for every well, not an empty array: Gridiron
 // writes a row per well whatever happened.
-none = coiCellSums(newArray(0), newArray(0), newArray(0), 12, 8, 0, 0, 100, 100);
+none = coiCellSums(newArray(0), newArray(0), 96);
 check("no particles still gives every well", none.length, 96);
 check("no particles sums to zero", coiSum(none), 0);
 
 // How much evidence each well's scale rests on: how many of its particles were
 // round enough to be single colonies.
 ind = coiIndicator(newArray(0.9, 0.4, 0.86, 0.85), 0.85);
-// Checked one at a time: "" + a + b + c is added NUMERICALLY by IJ1, so the
-// three flags came back as 2 rather than as the string "101".
+// Checked one at a time: "" + a + b + c is added NUMERICALLY by IJ1.
 check("indicator above threshold", ind[0], 1);
 check("indicator below threshold", ind[1], 0);
 check("indicator just above", ind[2], 1);
 check("indicator is strict at the threshold", ind[3], 0);
+
+// Local scale from a ready-made assignment, which is how Gridiron gets its
+// wells. A particle with no well still contributes to the plate mean and
+// receives it, since dropping it would move the scale for everything else.
+ba = newArray(100, 100, 400, 400, 1000);
+bc = newArray(0.9, 0.9, 0.9, 0.9, 0.9);
+bo = newArray(0, 0, 1, 1, -1);
+byCell = coiLocalAreasByCell(ba, bc, bo, 2, 0.85, 2);
+// A particle with no well must not be used to INDEX the per-well arrays: IJ1
+// evaluates both sides of &&, so a guard like `c >= 0 && counts[c] > n` dies on
+// counts[-1]. This fixture has one, so the check is that it runs at all.
+check("by-cell scale, first well",  byCell[0], 100);
+check("by-cell scale, second well", byCell[2], 400);
+check("homeless particle gets the plate mean", byCell[4], 400);
 
 // Well-local clump scale: the SAME call Circus makes, with the well grid
 // instead of a coarse square one. Left column colonies average 100, right 400.

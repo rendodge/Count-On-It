@@ -69,7 +69,8 @@ is rebuilt from what is in the ROI Manager when you press OK.
 | yellow `+` | one colony |
 | red `(+n)` | a clump the counter estimated as *n* colonies |
 | cyan `-` | a particle rejected as too small or too elongated |
-| magenta `~` | discarded as a reflection off the plate rim |
+| magenta `~` | discarded — a reflection off the plate rim (Circus), or in no well at all (Gridiron) |
+| orange `#` | too dense to count — Gridiron only |
 | green `+` | added by hand |
 
 **Settings** are remembered while Fiji stays open and go back to the built-in
@@ -85,9 +86,35 @@ as you size the box — **SPACE**; set the threshold, **OK**; correct by hand,
 **OK**; then Continue, Redo, or Save and exit. The image is cropped to the
 rectangle, so the grid is the whole frame before anything is measured.
 
-Gap and border are **drawing insets only**. Particles are assigned to wells by
-the plain division of the rectangle, so a colony sitting in a gap counts for the
-nearer well rather than vanishing.
+The rectangle defaults to the **whole image**, since Croptactular has already
+straightened and cropped each plate — SPACE alone accepts it. A box you adjust
+carries to the next image.
+
+**Gap and border decide what is counted, not just what is drawn.** A particle
+must fall inside a drawn well rectangle; anything in a gap, in the border, or
+off the grid belongs to no well and is counted nowhere. `coiCellRect` is the one
+definition of where a well is, used both to draw the grid and to decide
+membership, so what you see outlined is exactly what is counted.
+
+**Growth too dense to count is refused rather than guessed at.** A confluent
+blob has no colony structure left in it, so dividing its area by a typical
+colony is arithmetic on a meaningless number. Two independent rules reject one,
+either of which can be set to 0 to disable it:
+
+- **by area** — a blob covering more than a fraction of a well (default 0.35).
+  Needs no colony scale, so one bad scale cannot throw it off.
+- **by estimate** — a blob the counter would report above some number of
+  colonies (default 20). Catches a long merged streak that covers little of any
+  one well but would still be reported as a confident large number.
+
+Rejected blobs are drawn **orange** with a `#`, and the well's number gets a
+trailing `!` — its count is then a *floor*, the countable colonies only. Without
+the mark a half-confluent well would read as a confident low count.
+
+Those two defaults are a starting point, not a measurement. Every row records
+`largest_blob_well_fraction`, which is exactly what the area rule is
+thresholded against, so sort a finished run by that column to see where
+countable wells stop and lawns begin, and set the threshold from that.
 
 The counting is Circus's, shared and unchanged: `coiCountColonies()` runs over
 the whole plate at once, so the colony scale and the clump arithmetic are
@@ -188,8 +215,11 @@ Gridiron writes two files per run instead of one:
   while the long file survives.
 
 Per well, the long file records `colonies`, `auto_colonies`, `particles`,
-`well_scale_colonies` (how many round colonies set that well's scale) and
-`largest_clump`. **A well whose count rests on one round colony is worth a
+`well_scale_colonies` (how many round colonies set that well's scale),
+`largest_clump`, `crowded_blobs` (how many blobs were too dense to count — any
+value above 0 means `colonies` is a floor) and `largest_blob_well_fraction`.
+`particles_outside_wells` is per plate: how many fell in a gap, in the border,
+or off the grid. **A well whose count rests on one round colony is worth a
 second look** — the inspect dialog names the thinnest well on each plate for
 exactly that reason.
 
@@ -250,6 +280,23 @@ t += userfn()                          // "'=' expected" - a bare call is not
 
 Write them as `"angle=" + angle`, `"" + strfn() + "a"` (or assign first), and
 `t = t + userfn()`.
+
+Four more the linters do **not** catch, found by the tests. Each is silent or
+misleading rather than loud, so they are worth knowing by heart:
+
+```ijm
+if(c >= 0 && counts[c] > n)   // && does NOT short-circuit. counts[-1] is
+                              // evaluated anyway: "Index (-1) out of range".
+                              // Nest the ifs.
+return userfn()               // an ARRAY does not reliably survive this.
+                              // Assign it, then return the variable.
+v = "" + a + b + c            // with a, b, c numeric this ADDS. The leading
+                              // "" does not carry along the expression.
+newArray(n)                   // n ZEROS, not one element holding n.
+                              // newArray(-50) is a negative array size.
+f(x >= 0)   split(s, ",")[2]  // IJ1 takes neither a comparison as an argument
+                              // nor an index on a call. Assign first.
+```
 
 ### A limitation of the tests
 

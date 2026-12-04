@@ -379,37 +379,73 @@ function coiPickChannel(title, channel){
 // Draws the well grid inside the current rectangular selection. Shared by the
 // cropper and the grid counter so the geometry only exists once.
 
+function coiCellRect(i, j, cols, rows, gap, border, ox, oy, w, h){
+	// The drawn rectangle of well (i, j): outer edges take the border inset,
+	// inner edges half the gap.
+	//
+	// The ONE definition of where a well is. coiDrawGrid draws these and
+	// coiAssignCells decides membership from them, so what the operator sees
+	// outlined is exactly what gets counted - the two cannot drift apart.
+	cw = w / cols;
+	ch = h / rows;
+	x  = ox + cw * i;
+	y  = oy + ch * j;
+
+	if(i == 0){ x0 = x + border; wid = cw - border - gap / 2; }
+	else if(i == cols - 1){ x0 = x + gap / 2; wid = cw - border - gap / 2; }
+	else { x0 = x + gap / 2; wid = cw - gap; }
+
+	if(j == 0){ y0 = y + border; hei = ch - border - gap / 2; }
+	else if(j == rows - 1){ y0 = y + gap / 2; hei = ch - border - gap / 2; }
+	else { y0 = y + gap / 2; hei = ch - gap; }
+
+	return newArray(x0, y0, wid, hei);
+}
+
 function coiDrawGrid(rows, cols, gap, border, colour){
+	// Draws the well grid inside the current rectangular selection.
+	//
 	// Does NOT clear the overlay first. Gridiron draws the grid on top of the
 	// pasted colour copy of the plate, and an Overlay.remove here would delete
 	// that copy; Croptactular clears it itself before calling.
 	getSelectionBounds(ox, oy, ow, oh);
 	run("Overlay Options...", "stroke=" + colour + " width=3 fill=none");
 
-	w = ow / cols;
-	h = oh / rows;
-
 	for(j = 0; j < rows; j++){
 		for(i = 0; i < cols; i++){
-			x = ox + w * i;
-			y = oy + h * j;
-
-			// Outer edges take the border inset, inner edges take half the gap.
-			if(i == 0){ x0 = x + border; wid = w - border - gap / 2; }
-			else if(i == cols - 1){ x0 = x + gap / 2; wid = w - border - gap / 2; }
-			else { x0 = x + gap / 2; wid = w - gap; }
-
-			if(j == 0){ y0 = y + border; hei = h - border - gap / 2; }
-			else if(j == rows - 1){ y0 = y + gap / 2; hei = h - border - gap / 2; }
-			else { y0 = y + gap / 2; hei = h - gap; }
-
-			makeRectangle(x0, y0, wid, hei);
+			r = coiCellRect(i, j, cols, rows, gap, border, ox, oy, ow, oh);
+			makeRectangle(r[0], r[1], r[2], r[3]);
 			run("Add Selection...");
 		}
 	}
 	run("Select None");
 	makeRectangle(ox, oy, ow, oh);
 	return newArray(ox, oy, ow, oh);
+}
+
+function coiAssignCells(xs, ys, cols, rows, gap, border, ox, oy, w, h){
+	// Which well each particle belongs to, or -1 for none.
+	//
+	// A particle must fall INSIDE the drawn rectangle of a well. Anything in a
+	// gap, in the border, or off the grid entirely is -1 and is not counted
+	// anywhere - growth between the wells belongs to neither of them, and
+	// growth outside the array is not part of the experiment.
+	//
+	// The earlier version clamped every particle to the nearest well, which
+	// quietly credited border growth and stray colonies below the last row to
+	// wells they were not in.
+	out = newArray(xs.length);
+	for(k = 0; k < xs.length; k++){
+		c  = coiCellIndex(xs[k], ys[k], cols, rows, ox, oy, w, h);
+		cj = floor(c / cols);
+		ci = c - cj * cols;
+		r  = coiCellRect(ci, cj, cols, rows, gap, border, ox, oy, w, h);
+		inside = (xs[k] >= r[0]) && (xs[k] < r[0] + r[2]) &&
+		         (ys[k] >= r[1]) && (ys[k] < r[1] + r[3]);
+		if(inside) out[k] = c;
+		else       out[k] = -1;
+	}
+	return out;
 }
 
 function coiWellLabel(row, col){
@@ -477,15 +513,28 @@ function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
 	// of the round colonies in it. A cell with too few to be trustworthy falls
 	// back to the whole-plate mean, so a sparse corner cannot invent a scale
 	// from one particle.
+	cellOf = newArray(areas.length);
+	for(i = 0; i < areas.length; i++)
+		cellOf[i] = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
+	// Assigned first rather than returned directly: IJ1 does not reliably carry
+	// an ARRAY back through `return userfn(...)` - the caller gets something
+	// that fails on indexing with "Array expected".
+	out = coiLocalAreasByCell(areas, circs, cellOf, cols * rows, minMeanCirc, minPerCell);
+	return out;
+}
+
+function coiLocalAreasByCell(areas, circs, cellOf, nCells, minMeanCirc, minPerCell){
+	// The same thing from a ready-made assignment, so Gridiron can use the
+	// wells themselves - gap and border excluded - rather than a clamped grid.
+	// A particle with no well still contributes to the plate mean and still
+	// receives it, since dropping it would change the scale for everything.
 	n = areas.length;
 	out = newArray(n);
 	if(n == 0) return out;
-	if(cols < 1) cols = 1;
-	if(rows < 1) rows = 1;
+	if(nCells < 1) nCells = 1;
 
-	cells = cols * rows;
-	sums  = newArray(cells);
-	counts = newArray(cells);
+	sums   = newArray(nCells);
+	counts = newArray(nCells);
 
 	globalSum = 0;
 	globalN   = 0;
@@ -494,7 +543,8 @@ function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
 		if(circs[i] <= minMeanCirc) continue;        // not a single colony
 		globalSum += areas[i];
 		globalN++;
-		c = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
+		c = cellOf[i];
+		if(c < 0) continue;
 		sums[c]   += areas[i];
 		counts[c] += 1;
 	}
@@ -503,9 +553,14 @@ function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
 	if(globalN > 0) globalMean = globalSum / globalN;
 
 	for(i = 0; i < n; i++){
-		c = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
-		if(counts[c] >= minPerCell) out[i] = sums[c] / counts[c];
-		else                        out[i] = globalMean;
+		c = cellOf[i];
+		// Nested, not `c >= 0 && counts[c] >= ...`: IJ1 does NOT short-circuit
+		// &&, so it evaluates counts[-1] and dies with "Index (-1) out of
+		// range" the moment a particle lands in a gap.
+		out[i] = globalMean;
+		if(c >= 0){
+			if(counts[c] >= minPerCell) out[i] = sums[c] / counts[c];
+		}
 	}
 	return out;
 }
@@ -539,20 +594,22 @@ function coiCellIndex(x, y, cols, rows, ox, oy, w, h){
 // the gap and border insets the grid is drawn with. A colony sitting in the gap
 // between two wells therefore counts for the nearer one rather than vanishing.
 
-function coiCellSums(values, xs, ys, cols, rows, ox, oy, w, h){
-	out = newArray(maxOf(1, cols * rows));
-	for(i = 0; i < values.length; i++){
-		c = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
-		out[c] = out[c] + values[i];
+function coiCellSums(values, cellOf, nCells){
+	// Sum per well. Particles with no well (-1 from coiAssignCells) are left
+	// out of every total rather than credited to the nearest one.
+	out = newArray(maxOf(1, nCells));
+	for(k = 0; k < values.length; k++){
+		if(cellOf[k] < 0) continue;
+		out[cellOf[k]] = out[cellOf[k]] + values[k];
 	}
 	return out;
 }
 
-function coiCellMaxima(values, xs, ys, cols, rows, ox, oy, w, h){
-	out = newArray(maxOf(1, cols * rows));
-	for(i = 0; i < values.length; i++){
-		c = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
-		if(values[i] > out[c]) out[c] = values[i];
+function coiCellMaxima(values, cellOf, nCells){
+	out = newArray(maxOf(1, nCells));
+	for(k = 0; k < values.length; k++){
+		if(cellOf[k] < 0) continue;
+		if(values[k] > out[cellOf[k]]) out[cellOf[k]] = values[k];
 	}
 	return out;
 }
@@ -567,7 +624,7 @@ function coiIndicator(values, threshold){
 	return out;
 }
 
-function coiCellTotalsFromRois(cols, rows, ox, oy, w, h){
+function coiCellTotalsFromRois(cols, rows, gap, border, ox, oy, w, h){
 	// Per-well totals rebuilt from the ROI manager as it stands now, so manual
 	// additions and deletions are reflected. The ROI labels coiMarkColonies
 	// wrote are the record of what the counter decided; see coiCountFromLabel.
@@ -575,14 +632,23 @@ function coiCellTotalsFromRois(cols, rows, ox, oy, w, h){
 	// GUI-bound, so the test suite cannot reach it - it is listed as unexercised
 	// after every run and has to be checked by running Gridiron in Fiji.
 	out = newArray(maxOf(1, cols * rows));
-	for(i = 0; i < roiManager("count"); i++){
+	n = roiManager("count");
+	cx = newArray(n);
+	cy = newArray(n);
+	labels = newArray(n);
+	for(i = 0; i < n; i++){
 		roiManager("Select", i);
-		nm = selectionName;
+		labels[i] = coiCountFromLabel(selectionName);
 		getSelectionBounds(rx, ry, rw, rh);
-		c = coiCellIndex(rx + rw / 2, ry + rh / 2, cols, rows, ox, oy, w, h);
-		// Written out rather than '+=': IJ1 rejects a bare user-function call
-		// as the right-hand side of a compound assignment.
-		out[c] = out[c] + coiCountFromLabel(nm);
+		cx[i] = rx + rw / 2;
+		cy[i] = ry + rh / 2;
+	}
+	// The same gap/border rule the automatic pass uses, so a colony added by
+	// hand between two wells is not credited to either of them.
+	cellOf = coiAssignCells(cx, cy, cols, rows, gap, border, ox, oy, w, h);
+	for(i = 0; i < n; i++){
+		if(cellOf[i] < 0) continue;
+		out[cellOf[i]] = out[cellOf[i]] + labels[i];
 	}
 	run("Select None");
 	return out;
@@ -737,8 +803,15 @@ function coiMarkColonies(counts, streaks){
 	for(i = 0; i < roiManager("count"); i++){
 		if(i >= counts.length) return;     // guard: v2 indexed blind
 		roiManager("Select", i);
-		if(i < streaks.length && streaks[i] == 1){
-			roiManager("Rename", "~");            // reflection off the rim
+		if(i < streaks.length && streaks[i] == 2){
+			// Too dense to resolve into colonies. Orange, and distinct from
+			// magenta, because the operator's response is different: magenta
+			// means the tool threw away something that was not a colony, orange
+			// means it refused to guess at something that was.
+			roiManager("Rename", "#");
+			roiManager("Set Color", "orange");
+		} else if(i < streaks.length && streaks[i] == 1){
+			roiManager("Rename", "~");            // rim reflection, or no well
 			roiManager("Set Color", "magenta");
 		} else if(counts[i] == 0){
 			roiManager("Rename", "-");

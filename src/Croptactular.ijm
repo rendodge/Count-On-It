@@ -148,13 +148,13 @@ for(n = 0; n < list.length; n++){
 
 	notes = "";
 
-	showStatus(counter + "draw a line along a straight edge, then SPACE");
-	straight = straightenStep(lastLine);
+	straight = straightenStep(lastLine,
+		"CROPTACULAR " + counter + "straightening - draw a line, press SPACE when ready");
 	lastLine = Array.slice(straight, 0, 4);
 	angle    = straight[4];
 
-	showStatus(counter + "adjust the crop rectangle, then SPACE");
-	lastRect = cropStep(lastRect, rows, cols, gap, border, showGrid);
+	lastRect = cropStep(lastRect, rows, cols, gap, border, showGrid,
+		"CROPTACULAR " + counter + "cropping - press SPACE when the box is set");
 
 	makeRectangle(lastRect[0], lastRect[1], lastRect[2], lastRect[3]);
 	run("Crop");
@@ -184,7 +184,7 @@ showStatus("CROPTACULAR done - " + list.length + " image(s), receipt in " + outD
 
 // ------------------------------------------------------------------ steps --
 
-function straightenStep(seed){
+function straightenStep(seed, status){
 	setTool("line");
 	if(seed.length == 4) makeLine(seed[0], seed[1], seed[2], seed[3]);
 
@@ -195,8 +195,17 @@ function straightenStep(seed){
 	else { lx1 = 0; ly1 = 0; lx2 = getWidth(); ly2 = 0; }
 
 	applied = 0;
+	tick = 0;
 
 	while(IJ.getToolName() == "line"){
+
+		// Re-assert the instruction. ImageJ overwrites the status bar with the
+		// cursor position on every mouse move, so a message set once before the
+		// loop is gone the moment the operator moves the mouse. Every 10th turn
+		// (~200 ms) is often enough to read and cheap enough not to matter; the
+		// coordinates still show through while the mouse is actually moving.
+		if(tick % 10 == 0) showStatus(status);
+		tick++;
 
 		// SPACE and SHIFT are handled whether or not a line is drawn, so
 		// clicking the selection away cannot trap the operator here.
@@ -247,13 +256,17 @@ function straightenStep(seed){
 }
 
 
-function cropStep(seed, rows, cols, gap, border, showGrid){
+function cropStep(seed, rows, cols, gap, border, showGrid, status){
 	setTool("rectangle");
 	if(seed.length == 4) makeRectangle(seed[0], seed[1], seed[2], seed[3]);
 
 	wasDown = false;
+	tick = 0;
 
 	while(IJ.getToolName() == "rectangle"){
+
+		if(tick % 10 == 0) showStatus(status);
+		tick++;
 
 		if(isKeyDown("space")){
 			if(selectionType() == 0){

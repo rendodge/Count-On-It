@@ -305,10 +305,15 @@ takes(strfn() + "a")                   // "Numeric return value expected"
 
 t += userfn()                          // "'=' expected" - a bare call is not
                                        // accepted after a compound assignment
+return userfn()                        // a return expression is parsed in
+                                       // NUMERIC mode, so a string gives
+                                       // "Numeric return value expected" and
+                                       // an array "Array expected" - reported
+                                       // at the CALLER's line
 ```
 
-Write them as `"angle=" + angle`, `"" + strfn() + "a"` (or assign first), and
-`t = t + userfn()`.
+Write them as `"angle=" + angle`, `"" + strfn() + "a"` (or assign first),
+`t = t + userfn()`, and `v = userfn(); return v;`.
 
 Four more the linters do **not** catch, found by the tests. Each is silent or
 misleading rather than loud, so they are worth knowing by heart:
@@ -327,7 +332,16 @@ f(x >= 0)   split(s, ",")[2]  // IJ1 takes neither a comparison as an argument
                               // nor an index on a call. Assign first.
 ```
 
-### A limitation of the tests
+### Two limitations of the tests
+
+**A function with an early return has a branch the suite may never enter.**
+`coiRecall` returns early on a fresh launch, and in a headless run every launch
+is a fresh one — so the line below that early return had never executed, in the
+suite or in use, until it failed on a second run in Fiji. It is now exercised
+in both states by clearing `COI_FRESH` between calls. Adding a linter rule was
+the smaller half of that fix.
+
+
 
 **IJ1 parses a function body only when it is called**, so a function no test
 exercises is a function never syntax-checked — a green test run does not mean

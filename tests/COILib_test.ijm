@@ -655,6 +655,32 @@ exts = coiImageExtensions();
 check("extension list", exts.length, 7);
 check("pref default", coiPrefGet("nosuchkey", "fallback"), "fallback");
 
+// -- settings on a LATER run in the same Fiji session --------------------------
+// RD hit "Numeric return value expected" the second time he launched a tool.
+// The first run of a session takes coiRecall's early return and never reaches
+// the line below it, so a whole branch of this had never executed - not in the
+// suite and not in a day of use.
+//
+// COI_FRESH is the cached answer. Clearing it makes the next call re-read the
+// JVM property, which the first call already set, so the second-run branch
+// runs here exactly as it does in Fiji.
+first = coiFreshLaunch();
+check("the first call is a fresh launch", first, 1);
+COI_FRESH = -1;
+check("a later call is not", coiFreshLaunch(), 0);
+
+coiPrefSet("testrecall", "remembered");
+coiPrefSet("testrecallnum", 42);
+COI_FRESH = 0;
+check("a later run recalls the stored string", coiRecall("testrecall", "dflt"),
+      "remembered");
+check("a later run recalls the stored number", coiRecallNum("testrecallnum", 7), 42);
+check("a later run still falls back when nothing is stored",
+      coiRecall("nosuchkey", "dflt"), "dflt");
+COI_FRESH = 1;
+check("a fresh launch ignores what is stored", coiRecall("testrecall", "dflt"), "dflt");
+check("a fresh launch ignores a stored number", coiRecallNum("testrecallnum", 7), 7);
+
 // Called only so its body is PARSED. Any ImageJ able to run this suite is well
 // past 1.0, so it cannot exit here; the real check is that it compiles.
 coiRequireIJ(1.0);

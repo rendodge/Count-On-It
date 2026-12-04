@@ -170,13 +170,22 @@ function coiScatterWhereZero(kept, flags){
 function coiRecall(key, dflt){
 	// The remembered value while Fiji stays open; the built-in default after a
 	// relaunch.
+	//
+	// Assigned, then returned. `return userfn(...)` is parsed in numeric mode
+	// by IJ1, so a string comes back as "Numeric return value expected" and an
+	// array as "Array expected". This one only fired on the SECOND run of a
+	// tool in a Fiji session, because the first run takes the early return
+	// above and never reaches it - which is why it survived a test suite and
+	// a day of use. build.py now refuses any `return userfn(...)`.
 	if(coiFreshLaunch() == 1) return "" + dflt;
-	return coiPrefGet(key, dflt);
+	stored = coiPrefGet(key, dflt);
+	return stored;
 }
 
 function coiRecallNum(key, dflt){
 	if(coiFreshLaunch() == 1) return dflt;
-	return coiPrefGetNum(key, dflt);
+	stored = coiPrefGetNum(key, dflt);
+	return stored;
 }
 
 
@@ -258,7 +267,8 @@ function coiMedian(arr){
 
 function coiMean(arr){
 	if(arr.length == 0) return NaN;
-	return coiSum(arr) / arr.length;
+	total = coiSum(arr);
+	return total / arr.length;
 }
 
 function coiResultsColumn(columnTitle){

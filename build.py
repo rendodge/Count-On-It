@@ -314,6 +314,40 @@ def lint_nested_calls(text: str, label: str) -> list:
     return problems
 
 
+RETURN_CALL = re.compile(r'\breturn\s+([A-Za-z_]\w*)\s*\(')
+
+
+def lint_return_call(text: str, label: str) -> list:
+    """`return userfn(...)` — IJ1 parses the expression in NUMERIC mode.
+
+    A string comes back as "Numeric return value expected" and an array as
+    "Array expected", at the CALLER's line, naming a function that looks fine.
+    Both have now reached a real plate. Built-in calls are safe, so only
+    user-defined functions are flagged.
+
+    The rule is blanket rather than restricted to string/array returns on
+    purpose: `return coiSum(a) / n` happens to work because coiSum is numeric,
+    but nothing stops someone making it return a string later, and the failure
+    then appears somewhere else entirely. Assign, then return the variable.
+    """
+    user = set(FUNC_DEF.findall(text))
+    if not user:
+        return []
+    problems = []
+    for lineno, raw in enumerate(strip_comments_block(text).split("\n"), 1):
+        for name in RETURN_CALL.findall(raw):
+            if name not in user:
+                continue
+            problems.append(
+                f"{label}:{lineno}: 'return {name}(...)' — IJ1 parses a return "
+                f"expression in numeric mode, so a string return fails with "
+                f'"Numeric return value expected" and an array with "Array '
+                f'expected", reported at the CALLER. Assign it first: '
+                f"v = {name}(...); return v;"
+            )
+    return problems
+
+
 def lint(text: str, label: str) -> list:
     """Find bare variable names used as values in run() option strings."""
     variables = collect_variables(text)
@@ -387,6 +421,7 @@ def main():
         problems += lint_nested_calls(text, tool.stem)
         problems += lint_expression_starts(text, tool.stem)
         problems += lint_compound_assign(text, tool.stem)
+        problems += lint_return_call(text, tool.stem)
         depth = brace_depth(text)
         if depth != 0:
             problems.append(f"{tool.stem}: braces do not balance (depth {depth:+d})")

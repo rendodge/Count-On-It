@@ -1,0 +1,10 @@
+# Built output. Reproduce with: python3 build.py
+# Tracking it would mean every rebuild shows as a change, and it is derived
+# from src/ by a deterministic script.
+dist/
+
+# Pre-git safety copies, superseded by the history itself.
+*.bak-*
+
+.DS_Store
+__pycache__/

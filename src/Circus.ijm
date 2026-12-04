@@ -55,6 +55,13 @@ Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addNumber("Round enough to be one colony (circularity):",
 	                 coiPrefGetNum("circus.meancirc", 0.85));
 
+	// Reflections off the plate rim are as bright as colonies, so no threshold
+	// separates them - but they are only a few pixels WIDE however long they
+	// run, and a morphological Open deletes anything thinner than its
+	// structuring element. 0 disables it, which is what 2beta did.
+	Dialog.addNumber("Open iterations (removes thin reflections):",
+	                 coiPrefGetNum("circus.open", 0));
+
 	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
 	                 coiPrefGet("circus.method", "watershed"));
 	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
@@ -71,6 +78,7 @@ maxSize    = String.trim(Dialog.getString());
 minCirc    = Dialog.getNumber();
 maxAspect  = Dialog.getNumber();
 meanCirc   = Dialog.getNumber();
+openIters  = Dialog.getNumber();
 method     = Dialog.getChoice();
 channel    = Dialog.getChoice();
 plateMM    = Dialog.getNumber();
@@ -82,6 +90,7 @@ coiPrefSet("circus.maxsize", maxSize);
 coiPrefSet("circus.mincirc", minCirc);
 coiPrefSet("circus.maxaspect", maxAspect);
 coiPrefSet("circus.meancirc", meanCirc);
+coiPrefSet("circus.open", openIters);
 coiPrefSet("circus.method", method);
 coiPrefSet("circus.channel", channel);
 coiPrefSet("circus.plate", plateMM);
@@ -131,7 +140,7 @@ coiPrefSet("circus.outdir", outDir);
 csv = outDir + "Circus-counts.csv";
 coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
                  "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
-                 "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,notes");
+                 "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,notes");
 
 
 // --------------------------------------------------------------- the batch --
@@ -264,7 +273,7 @@ for(n = 0; n < list.length; n++){
 		      lowCut + "," + highCut + "," +
 		      coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 		      minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
-		      maxAspect + "," + meanCirc + "," + coiCsvEscape(notes);
+		      maxAspect + "," + meanCirc + "," + openIters + "," + coiCsvEscape(notes);
 		coiCsvAppend(csv, row);
 		grand = grand + total;
 
@@ -288,6 +297,7 @@ function circusWatershed(){
 	run("Convert to Mask");
 	run("Gaussian Blur...", "sigma=2");
 	run("Make Binary");
+	coiOpenAway(openIters);
 	makeOval(plateX, plateY, plateW, plateH);
 	run("Watershed");
 	// Set here rather than once at the start, as v2 did, so the columns the

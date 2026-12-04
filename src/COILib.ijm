@@ -348,6 +348,23 @@ function coiAwaitKeyRelease(key){
 
 
 
+function coiOpenAway(iterations){
+	// Morphological opening on the current binary image: erode n times, then
+	// dilate n times. Anything narrower than about 2n pixels disappears
+	// completely however long it is; anything wider survives at close to its
+	// original area. That is what separates a colony from a reflection off the
+	// plate rim, which is just as bright and so cannot be thresholded away.
+	//
+	// It also cuts the thin necks between touching colonies, which helps the
+	// watershed. The cost is that colony areas shrink slightly, and areas feed
+	// the clump estimate - so raise this only as far as it takes to clear the
+	// reflections, and keep it the same across a batch you intend to compare.
+	if(iterations <= 0) return;
+	run("Options...", "iterations=" + iterations + " count=1");
+	run("Open");
+}
+
+
 // ---------------------------------------------------------- colony counting --
 // The scientific core, ported from v2's colonycounter() with its arithmetic
 // unchanged. The one real change is that it takes ARRAYS instead of reading the

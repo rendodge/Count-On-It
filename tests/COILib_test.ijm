@@ -146,6 +146,38 @@ getDimensions(w, h, c, s, fr);
 check("portrait rotated to landscape", "" + w + "x" + h, "400x200");
 close();
 
+// -- opening away thin reflections --------------------------------------------
+// A colony and a reflection off the plate rim are equally bright, so no
+// threshold separates them. They differ in WIDTH, and an Open deletes anything
+// narrower than its structuring element however long it runs.
+function objectPixels(v){
+	n = 0; getDimensions(w, h, c, s, f);
+	for(y = 0; y < h; y++){ for(x = 0; x < w; x++){ if(getPixel(x, y) == v) n++; } }
+	return n;
+}
+newImage("reflect", "8-bit black", 400, 200, 1);
+setForegroundColor(255, 255, 255);
+makeOval(40, 80, 30, 30);         run("Fill", "slice");   // colony, 30 px across
+makeRectangle(100, 95, 280, 4);   run("Fill", "slice");   // reflection, 4 px wide
+run("Select None");
+setThreshold(128, 255);
+setOption("BlackBackground", false);
+run("Convert to Mask");
+obj = getPixel(55, 95);
+pxBefore = objectPixels(obj);
+coiOpenAway(3);
+pxAfter = objectPixels(obj);
+// IJ1 will not take a bare comparison as a call argument - assign it first.
+bothPresent = (pxBefore > 1500);
+streakGone  = (pxAfter < 900);
+colonyKept  = (pxAfter > 600);
+check("streak and colony both present before", bothPresent, 1);
+check("streak gone after Open", streakGone, 1);
+check("colony survives Open", colonyKept, 1);
+coiOpenAway(0);                                            // must be a no-op
+check("zero iterations changes nothing", objectPixels(obj), pxAfter);
+close();
+
 // -- grid ---------------------------------------------------------------------
 newImage("grid", "8-bit black", 1200, 800, 1);
 makeRectangle(100, 100, 960, 640);

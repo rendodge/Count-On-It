@@ -70,7 +70,7 @@ is rebuilt from what is in the ROI Manager when you press OK.
 | red `(+n)` | a clump the counter estimated as *n* colonies |
 | cyan `-` | a particle rejected as too small or too elongated |
 | magenta `~` | discarded — a reflection off the plate rim (Circus), or in no well at all (Gridiron) |
-| orange `#` | in a well refused as too full to count — Gridiron only |
+| orange `#` | a merged mass, or in a well refused as N/A — Gridiron only |
 | green `+` | added by hand |
 
 **Settings** are remembered while Fiji stays open and go back to the built-in
@@ -90,56 +90,23 @@ The rectangle defaults to the **whole image**, since Croptactular has already
 straightened and cropped each plate — SPACE alone accepts it. A box you adjust
 carries to the next image.
 
-**Gap and border decide what is counted, not just what is drawn.** A particle
-must fall inside a drawn well rectangle; anything in a gap, in the border, or
-off the grid belongs to no well and is counted nowhere. `coiCellRect` is the one
-definition of where a well is, used both to draw the grid and to decide
+**Gap and border default to 0**, so the wells tile the rectangle exactly. They
+still work if set — a particle must fall inside a drawn well rectangle, and
+anything in a gap or border belongs to no well — but **insetting is not how
+plate-rim junk is dealt with**; the smallest-colony size is. `coiCellRect` is
+the one definition of where a well is, used both to draw the grid and to decide
 membership, so what you see outlined is exactly what is counted.
 
-**A well too full to count reports `N/A`.** A confluent well has no colony
-boundaries left inside it, so dividing its area by a typical colony is
-arithmetic on a number that stopped meaning anything. Gridiron refuses rather
-than guesses, and such a well contributes nothing to the plate total.
+Wells too merged to count report **`N/A`** — see *How the counting works*
+below for the rule and the two settings behind it.
 
-The test is **how much of the well is covered, by how few blobs**. Neither
-figure works alone: twelve separate colonies and three merged lawns reach the
-same coverage, and a nearly empty well has few blobs and counts perfectly well.
-What separates them is how much of the well each blob covers on average.
-
-```
-coverage 0.30 over 11 blobs -> 0.027 each   a dozen colonies    countable
-coverage 0.30 over  3 blobs -> 0.100 each   three merged lawns  N/A
-```
-
-Two settings, either of which can be 0 to switch the rule off:
-
-- **minimum coverage** (default 0.15) — a floor, so one roomy colony in an
-  otherwise empty well is not called confluent on the strength of being a
-  single blob.
-- **maximum average blob share** (default 3.5% of the well).
-
-Coverage is measured **in pixels**, not by adding up particle areas, because a
-lawn that has run across several wells covers all of them though its centroid
-is in only one. Refused wells read `N/A` in orange and their particles are drawn
-orange with a `#`.
-
-Those two defaults are a starting point, not a measurement. Every row records
-`well_coverage` and `particles` — the two figures the refusal is decided from —
-so a finished run tells you where to put the thresholds:
+If a well is refused that you wanted counted, or counted that you wanted
+refused, the two figures the rule divides are in every row of the results:
 
 ```python
-df["share"] = df.well_coverage / df.particles.clip(lower=1)
-df.sort_values("share")[["well", "well_coverage", "particles", "share"]]
+df["merged_share"] = df.merged_blobs / df.particles.clip(lower=1)
+df.sort_values("merged_share")[["well", "colonies", "particles", "merged_blobs"]]
 ```
-
-Read down that until the wells stop being countable by eye, and set the
-threshold there.
-
-The counting is Circus's, shared and unchanged: `coiCountColonies()` runs over
-the whole plate at once, so the colony scale and the clump arithmetic are
-identical, and the per-particle results are only gathered into wells afterwards.
-There is no rim rejection — a rectangular plate has no circular rim for a streak
-to follow, so Open iterations is what removes thin reflections here.
 
 Row labels run A to P, so at most 16 rows and 26 columns.
 
@@ -147,35 +114,77 @@ Row labels run A to P, so at most 16 rows and 26 columns.
 
 ## How the counting works
 
-Particles round enough to be single colonies set the scale: their mean area is
-what the tool believes one colony to be. Anything larger is divided by that
-scale to estimate how many colonies the clump holds.
+**You tell it what a colony is; it does not guess.** The *smallest colony* size
+is the single most important setting, and the easiest to get wrong by typing.
+Tick **Set that by drawing round a colony on the first plate** and drag an oval
+over the smallest thing you would call a colony — one drag per batch, and a
+direct measurement instead of a guess.
 
-Everything follows from that scale, so it is reported with every plate —
-`scale_particles` and the min/mean/max area of the particles that set it. **A
-total resting on one or two small particles is worth a second look**: if what
-set the scale was not really a colony, every clump estimate inherits the
-mistake.
+That one number does two jobs: anything smaller is not a colony and counts
+nothing, and nothing smaller can contribute to the colony *scale*.
 
-Colony size is not uniform across a crowded plate: colonies with room grow
-large, crowded ones stay small. One mean for the whole plate is then wrong in
-both directions — clumps in the crowded middle are divided by an inflated mean
-and read low, clumps at the sparse edge read high. The default **local** mode
-divides the plate into a grid and takes a typical colony from each part
-separately, falling back to the plate mean where a cell holds too few colonies
-to trust.
+**The scale is the median area of the round colonies** at or above that size —
+median, not mean, so a minority of junk cannot move it. Everything else follows:
 
-Two rules that 2beta applied invisibly are now choices in the dialog:
+- a particle **below 1.5× the scale is one colony**, round or not;
+- a particle above that is divided by the scale to estimate how many it holds;
+- with nothing round enough to measure, **nothing is divided** — every particle
+  big enough to be a colony counts as exactly one.
 
-- **Clump estimate.** 2beta divided a clump by a *larger than typical* colony
-  and subtracted a standard deviation first, which made obvious clumps read low.
-  The default now divides by the typical colony area.
-- **Small particles.** 2beta discarded anything not round and smaller than the
-  smallest round colony, regardless of your Min Size. That is now off by
-  default; your Min Size is the size filter.
+Both halves matter. Six test plates failed because the old rule inferred
+everything from the particles it was given and had no notion of what a colony
+is: debris off the plate rim is round, so on a sparse plate the debris *was* the
+scale, and the plate's one real colony came back as 5. And anything not
+perfectly round was divided however small it was, so a slightly oval colony was
+never allowed to be 1.
 
-Both defaults therefore differ from 2beta. To compare the two versions fairly,
-set them back.
+The scale is reported with every plate — `plate_scale_colonies` and
+`plate_scale_median_area`. **A total resting on one or two particles is worth a
+second look.**
+
+Colony size also varies across a crowded plate: colonies with room grow large,
+crowded ones stay small. The default **same well** mode takes a typical colony
+from each part of the plate separately, falling back to the plate median where
+there are too few colonies to trust.
+
+Two rules 2beta applied invisibly are **gone**, not exposed as options — both
+made the counter guess where it had no basis to. It divided a clump by a
+*larger than typical* colony with a standard deviation subtracted, which read a
+blob of four as 2; and it discarded anything not round and smaller than the
+smallest round colony whatever your Min Size said, which is why small colonies
+vanished unexplained. There is now one estimator and one size rule, so a
+faithful 2beta comparison is no longer possible from the dialog.
+
+### Wells too merged to count — `N/A`
+
+A confluent well has no colony boundaries left in it, so dividing its area by a
+typical colony is arithmetic on a number that stopped meaning anything. Such a
+well reports `N/A`, contributes nothing to the plate total, and its particles
+are drawn orange.
+
+What decides it is the **shape** of the growth, not how much there is and not
+how many pieces the watershed made. Six plates were needed to establish that:
+
+| | few large separate colonies | a dense confluent mass | one smooth lawn |
+|---|---|---|---|
+| coverage | middling | high | high |
+| pieces | few | **many** (watershed cuts it up) | few |
+| **piece shape** | **round** | **irregular** | **irregular** |
+| verdict | count | refuse | refuse |
+
+Coverage cannot separate those columns, and piece count fails in both
+directions — large separate colonies are few pieces and perfectly countable,
+while a lawn is cut into dozens and looks busy. Shape does separate them:
+colonies that merely touch cut into *round* pieces, a lawn cuts into irregular
+ones, and a lawn's pieces are each much larger than one colony. So:
+
+```
+a merged mass  =  not round  AND  more than 3x one colony
+a well is N/A  =  more than half its growth area is merged mass
+```
+
+Set the fraction to 0 to switch it off. There is also a plain backstop —
+*refuse a well estimated above N colonies* — off by default.
 
 ### Reflections off the rim
 
@@ -214,8 +223,8 @@ The counts file records the result **and every setting that produced it**:
 timestamp, tool, version, image, colonies, particles,
 plate_x, plate_y, plate_w, plate_h, plate_mm, threshold_low, threshold_high,
 method, channel, min_size, max_size, min_circ, max_aspect, mean_circ,
-open_iterations, auto_colonies, manual_added, clump_mode, drop_small,
-scale_particles, scale_min_area, scale_mean_area, scale_max_area,
+open_iterations, auto_colonies, manual_added, clump_mode,
+scale_particles, scale_min_area, scale_median_area, scale_max_area,
 largest_clump, rim_streaks, notes
 ```
 
@@ -237,7 +246,7 @@ Per well, the long file records `colonies` (a number, or `N/A`), `countable`
 (the same fact as 0/1, so a numeric read needs no string handling —
 `df[df.countable == 1].colonies.astype(int)`), `auto_colonies` (what a refused
 well *would* have reported, kept rather than thrown away), `particles`,
-`well_coverage`, `well_scale_colonies` (how many round colonies set that well's
+`merged_blobs`, `well_scale_colonies` (how many round colonies set that well's
 scale) and `largest_clump`. `particles_outside_wells` is per plate: how many
 fell in a gap, in the border, or off the grid. **A well whose count rests on one round colony is worth a
 second look** — the inspect dialog names the thinnest well on each plate for
@@ -333,10 +342,13 @@ tools in Fiji.
 
 - Croptactular overwrites a single `Croptactular-receipt.csv` each run, where
   the counters write a fresh file per run.
-- The old-versus-new count comparison on real plates has not been done for
-  either counter. To compare fairly, set the clump estimate back to the 2beta
-  option and tick the drop-small box, so only the fixed `Analyze Particles`
-  filter differs.
+- The old-versus-new count comparison on real plates was never done, and the
+  2beta options it needed have since been removed as wrong. The six test plates
+  in `DOCUMENTATION/WF-Claude-Notebook.txt` are the record of what was checked
+  instead.
+- The diffuse spreading growth and fine speckle on some plates never reach the
+  threshold at all, so no rule downstream can see them. Not yet decided whether
+  they should be caught.
 - Gridiron's hand-correction path (`coiCellTotalsFromRois`, `coiMarkColonies`,
   `coiSumRoiLabels`) cannot be tested headlessly: the ROI Manager is a window
   and throws `java.awt.HeadlessException`. Check it in Fiji by deleting an

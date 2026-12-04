@@ -220,26 +220,19 @@ check("unnamed is none", coiCountFromLabel("0042-0123"), 0);
 check("empty is none", coiCountFromLabel(""), 0);
 check("malformed clump is none", coiCountFromLabel("(+abc)"), 0);
 
-// -- the two rules v2 applied invisibly ---------------------------------------
+// -- the two rules v2 applied invisibly, now gone -----------------------------
+// Both are removed rather than exposed as options, because six test plates
+// showed both to be wrong in the same direction - they made the counter guess
+// where it had no basis to.
+//
+//   v2 divided a clump by (max + mean)/2 after subtracting a standard
+//   deviation, which read a blob of four as 2. There is now one estimator:
+//   blob area over a typical colony.
+//
+//   v2 also dropped anything not round that was smaller than the smallest
+//   round colony, whatever Min Size said, which is why small colonies vanished
+//   unexplained. The operator's minimum colony size is now the only size rule.
 ones = newArray(1, 1, 1);
-
-// Why a blob plainly holding four colonies was reported as 2: v2 divides a big
-// clump by (max + mean) / 2 - a LARGER than typical colony - after subtracting
-// a standard deviation. circAreas = [80,120]: mean 100, sd 28.2843, MLG 110.
-//   2beta:   round((500 - 28.2843) / 110) = 4
-//   typical: round(500 / 100)              = 5
-check("2beta divides clumps by a large colony",
-      counted(newArray(80,120,500), newArray(0.9,0.9,0.4), ones), "1,1,4");
-check("typical divides by the mean colony",
-      countedTypical(newArray(80,120,500), newArray(0.9,0.9,0.4), ones), "1,1,5");
-
-// Why small colonies vanish: v2 drops anything not round that is smaller than
-// the smallest round colony, whatever Min Size said. 40 is below the smallest
-// round colony (80), so 2beta zeroes it; keeping it counts it as one.
-check("2beta drops the small particle",
-      counted(newArray(80,120,40), newArray(0.9,0.9,0.4), ones), "1,1,0");
-check("keeping small particles counts it",
-      countedKeepSmall(newArray(80,120,40), newArray(0.9,0.9,0.4), ones), "1,1,1");
 
 // -- a colony scale that varies across the plate ------------------------------
 // Real plates have a size gradient: colonies with room grow large, crowded ones
@@ -259,23 +252,37 @@ gs = newArray(1, 1, 1, 1, 1, 1, 1, 1);
 // One mean for the whole plate is (100+100+100+400+400+400)/6 = 250.
 //   left clump  300 / 250 = 1   (should be 3)
 //   right clump 1200 / 250 = 5  (should be 3)
-whole = coiCountColonies(ga, gc, gs, 0.85, 9, "typical", false, newArray(0));
+// One scale for the whole plate is median(100,100,100,400,400,400) = 250.
+//   left clump  300 / 250 -> 300 < 1.5*250, so 1   (should be 3)
+//   right clump 1200 / 250 = 5                     (should be 3)
+whole = coiCountColonies(ga, gc, gs, 0.85, 9, 50, 1.5, newArray(0));
 check("one plate-wide scale undercounts the small side", whole[3], 1);
 check("one plate-wide scale overcounts the large side", whole[7], 5);
 
-// Two cells across: left colonies average 100, right average 400.
-local = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 2, 2, 2, 0, 0, 1000, 500);
+// Two cells across: left colonies median 100, right median 400.
+local = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 50, 2, 2, 2, 0, 0, 1000, 500);
 check("local scale on the small side", local[3], 100);
 check("local scale on the large side", local[7], 400);
 
-near = coiCountColonies(ga, gc, gs, 0.85, 9, "local", false, local);
+near = coiCountColonies(ga, gc, gs, 0.85, 9, 50, 1.5, local);
 check("local scale counts the small clump", near[3], 3);
 check("local scale counts the large clump", near[7], 3);
 
-// A cell with too few round colonies to trust falls back to the plate mean
+// A cell with too few round colonies to trust falls back to the plate median
 // rather than inventing a scale from one particle.
-sparse = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 2, 2, 99, 0, 0, 1000, 500);
-check("too few per cell falls back to the plate mean", sparse[0], 250);
+sparse = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 50, 2, 2, 99, 0, 0, 1000, 500);
+check("too few per cell falls back to the plate median", sparse[0], 250);
+
+// A plate-rim speck is round, so without the minimum colony size it would set
+// the scale for its own well. Area 5 at the far left, with the real colonies.
+// arr1(), not newArray(v): newArray(5) is FIVE ZEROS and newArray(0.99) is an
+// EMPTY array, so the four fixtures came out different lengths. Third time.
+spx = Array.concat(gx, arr1(60));
+spy = Array.concat(gy, arr1(90));
+spa = Array.concat(ga, arr1(5));
+spc = Array.concat(gc, arr1(0.99));
+guarded = coiLocalColonyAreas(spa, spc, spx, spy, 0.85, 50, 2, 2, 2, 0, 0, 1000, 500);
+check("a speck cannot set a well's scale", guarded[3], 100);
 
 check("cell index top left", coiCellIndex(10, 10, 2, 2, 0, 0, 1000, 500), 0);
 check("cell index top right", coiCellIndex(900, 10, 2, 2, 0, 0, 1000, 500), 1);
@@ -364,45 +371,68 @@ check("indicator below threshold", ind[1], 0);
 check("indicator just above", ind[2], 1);
 check("indicator is strict at the threshold", ind[3], 0);
 
-// -- refusing a well that is too full to count ---------------------------------
-// The distinction that matters, and the one coverage alone cannot make: a
-// crowded but RESOLVED well against a confluent one. Both reach the same
-// coverage; what separates them is how much of the well each blob covers.
+// -- refusing a well that cannot be counted ------------------------------------
+// Six test plates to establish this. What separates a countable well from an
+// uncountable one is the SHAPE of the growth, not how much there is and not
+// how many pieces the watershed made:
 //
-//   0.30 over 11 blobs -> 0.027 each, a dozen separate colonies: countable
-//   0.30 over  3 blobs -> 0.100 each, three merged masses:       refused
-cov   = newArray(0.30, 0.30, 0.05, 0.90, 0.14, 0.15);
-blobs = newArray(11,   3,    1,    0,    1,    1);
-full  = coiFlagFullWells(cov, blobs, 0.15, 0.035);
-check("crowded but resolved is countable", full[0], 0);
-check("same coverage from few blobs is refused", full[1], 1);
-check("a sparse well is never refused", full[2], 0);
-check("covered with nothing resolved in it is refused", full[3], 1);
-// The coverage floor is what stops one roomy colony in an empty well - a single
-// blob, so a high share - from being called confluent. It is a floor, not a
-// threshold on its own: at the floor the share still has to fail.
-check("below the coverage floor is kept", full[4], 0);
-check("at the coverage floor the share still decides", full[5], 1);
+//   plate 1 row C   few, large, ROUND, separate     -> countable (was refused)
+//   plate 2         dozens of IRREGULAR fragments   -> refuse    (was counted)
+//   plate 2 lawns   one huge IRREGULAR mass         -> refuse
+//   plate 2 others  a handful of ROUND colonies     -> countable (was refused)
+//
+// Coverage cannot make that split; piece count cannot either, in either
+// direction. A merged mass is a piece that is not round AND much larger than
+// one colony, and a well is refused when most of its growth is in such pieces.
+//
+// scale 100, so "much larger" at 3x means above 300.
+mArea = newArray(100, 120, 900,  110, 1200);
+mCirc = newArray(0.9, 0.9, 0.4,  0.9,   0.9);
+mass  = coiFlagMergedMass(mArea, mCirc, 0.85, 100, 3);
+check("a round colony is never a merged mass", mass[0], 0);
+check("big and irregular is a merged mass", mass[2], 1);
+check("big but ROUND is just a big colony", mass[4], 0);
 
-// Either setting at 0 turns the whole rule off, so nothing is ever refused.
-offA = coiFlagFullWells(cov, blobs, 0, 0.035);
-offB = coiFlagFullWells(cov, blobs, 0.15, 0);
-check("zero coverage floor disables the rule", coiSum(offA), 0);
-check("zero share disables the rule", coiSum(offB), 0);
+// Small and irregular is a colony that merely looks untidy, not a lawn.
+small = coiFlagMergedMass(arr1(150), arr1(0.5), 0.85, 100, 3);
+check("small and irregular is not a merged mass", small[0], 0);
 
-// Local scale from a ready-made assignment, which is how Gridiron gets its
+// Well 0: two round colonies and nothing merged     -> countable
+// Well 1: one round colony beside a big lawn        -> refuse
+// Well 2: large round colonies, nothing merged      -> countable (plate 1 row C)
+wArea   = newArray(100, 120,   110, 2000,   900, 950);
+wMerged = newArray(  0,   0,     0,    1,     0,   0);
+wCell   = newArray(  0,   0,     1,    1,     2,   2);
+refused = coiFlagUnresolvedWells(wArea, wMerged, wCell, 3, 0.5);
+check("a well of colonies is countable", refused[0], 0);
+check("a well that is mostly lawn is refused", refused[1], 1);
+check("large round colonies are countable", refused[2], 0);
+
+// An empty well is countable - it is a zero, not an unknown.
+blank = coiFlagUnresolvedWells(newArray(0), newArray(0), newArray(0), 2, 0.5);
+check("an empty well is a zero, not N/A", blank[0], 0);
+
+// Particles belonging to no well are ignored, not credited to well 0.
+homeless = coiFlagUnresolvedWells(arr1(5000), arr1(1), arr1(-1), 2, 0.5);
+check("a particle in no well refuses nothing", homeless[0], 0);
+
+// 0 switches the rule off entirely.
+never = coiFlagUnresolvedWells(wArea, wMerged, wCell, 3, 0);
+check("zero fraction disables the rule", coiSum(never), 0);
+
+// Local scale from a ready-made assignment// Local scale from a ready-made assignment, which is how Gridiron gets its
 // wells. A particle with no well still contributes to the plate mean and
 // receives it, since dropping it would move the scale for everything else.
 ba = newArray(100, 100, 400, 400, 1000);
 bc = newArray(0.9, 0.9, 0.9, 0.9, 0.9);
 bo = newArray(0, 0, 1, 1, -1);
-byCell = coiLocalAreasByCell(ba, bc, bo, 2, 0.85, 2);
+byCell = coiLocalAreasByCell(ba, bc, bo, 2, 0.85, 50, 2);
 // A particle with no well must not be used to INDEX the per-well arrays: IJ1
 // evaluates both sides of &&, so a guard like `c >= 0 && counts[c] > n` dies on
 // counts[-1]. This fixture has one, so the check is that it runs at all.
 check("by-cell scale, first well",  byCell[0], 100);
 check("by-cell scale, second well", byCell[2], 400);
-check("homeless particle gets the plate mean", byCell[4], 400);
+check("homeless particle gets the plate median", byCell[4], 400);
 
 // Well-local clump scale: the SAME call Circus makes, with the well grid
 // instead of a coarse square one. Left column colonies average 100, right 400.
@@ -410,7 +440,7 @@ wa = newArray(100, 100, 100, 300,   400, 400, 400, 1200);
 wc = newArray(0.9, 0.9, 0.9, 0.4,   0.9, 0.9, 0.9, 0.4);
 wx = newArray(10, 20, 30, 25,   900, 910, 920, 915);
 wy = newArray(10, 10, 10, 10,   10,  10,  10,  10);
-wells = coiLocalColonyAreas(wa, wc, wx, wy, 0.85, 2, 1, 2, 0, 0, 1000, 500);
+wells = coiLocalColonyAreas(wa, wc, wx, wy, 0.85, 50, 2, 1, 2, 0, 0, 1000, 500);
 check("well-local scale, left well",  wells[3], 100);
 check("well-local scale, right well", wells[7], 400);
 
@@ -523,86 +553,96 @@ check("selection restored", selectionType(), 0);
 close();
 
 // -- colony counting ----------------------------------------------------------
-// The scientific core. Expectations below are hand-computed from v2's
-// arithmetic, not read back from this implementation. ImageJ's
-// Array.getStatistics uses the SAMPLE (n-1) standard deviation - verified -
-// which matters for the clump branch.
-function counted(areas, circs, aspects){        // 2beta rules
-	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, "large", true, newArray(0));
-	return String.join(c, ",");
-}
-function totalled(areas, circs, aspects){
-	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, "large", true, newArray(0));
-	return coiSum(c);
-}
-function countedTypical(areas, circs, aspects){
-	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, "typical", true, newArray(0));
-	return String.join(c, ",");
-}
-function countedKeepSmall(areas, circs, aspects){
-	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, "large", false, newArray(0));
+// The scientific core, REWRITTEN after six test plates. Each check below is a
+// failure that reached a real receipt.
+//
+//   coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect,
+//                    minColonyArea, splitAbove, localScales)
+
+function counted(areas, circs, aspects, minArea){
+	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, minArea, 1.5, newArray(0));
 	return String.join(c, ",");
 }
 
 ones = newArray(1, 1, 1);
 
-// Three round colonies and one big clump. circAreas = [100,100,100]:
-// mean 100, sd 0, so MSM = MLG = 100. The clump is 900, not below MLG*0.5,
-// so round((900 - 0) / 100) = 9.
+// Three colonies of 100 and a clump of 900. Scale = median(100,100,100) = 100,
+// so the clump is 900/100 = 9.
 check("round colonies count 1 each",
-      counted(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1)),
+      counted(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1), 50),
       "1,1,1,9");
-check("clump total", totalled(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1)), 12);
 
-// Same plate, but the clump is too elongated to be colonies at all.
+// Too elongated to be colonies at all.
 check("aspect filter rejects",
-      counted(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,3)),
+      counted(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,3), 50),
       "1,1,1,0");
 
-// circAreas = [80,120]: mean 100, sample sd 28.2843, MSM 90, MLG 110.
-// 500 is not below MLG*0.5 (55), so round((500 - 28.2843) / 110) = 4.
-check("clump uses sd and MLG",
-      counted(newArray(80,120,500), newArray(0.9,0.9,0.4), ones), "1,1,4");
+// THE FAILURE THAT STARTED THIS. Plate 3 (IMG_6513): the plate rim fell inside
+// the grid and its specks were counted - 64 of them across row A alone. Specks
+// are round, so under the old MEAN rule they WERE the colony scale, and the
+// plate's one real colony, several times their size, came back as 5.
+//
+// Two things stop it now: the minimum colony area removes the specks from the
+// count AND from the scale, and a particle below 1.5x the scale is one colony
+// whatever its shape.
+rimA = newArray( 20, 20, 20, 20, 20,  600, 650, 700, 620,  660, 2400);
+// Leading zeros required: IJ1 does not accept ".95" as a number.
+rimC = newArray(0.95,0.95,0.95,0.95,0.95, 0.9, 0.9, 0.9, 0.9, 0.80, 0.35);
+rimS = newArray(  1,  1,  1,  1,  1,    1,   1,   1,   1,    1,    1);
+rim  = coiCountColonies(rimA, rimC, rimS, 0.85, 2.5, 300, 1.5, newArray(0));
+// Summed, not concatenated: "" + a + b + c is added NUMERICALLY by IJ1.
+specks = rim[0] + rim[1] + rim[2] + rim[3] + rim[4];
+check("plate-rim specks are not colonies", specks, 0);
+check("specks do not set the scale", COI_SCALE_N, 4);
+check("the scale is the median colony", COI_SCALE_MEAN, 635);   // (620+650)/2
+check("a round colony counts one", rim[5], 1);
+// 660 is not round (0.80 < 0.85) but is only 1.04x the scale. The old rule
+// divided it and reported 3, 4, 5 or 9 for a single colony on four plates.
+check("a slightly oval colony is still ONE colony", rim[9], 1);
+// 2400 is 3.8x a colony, which IS worth dividing.
+check("a real clump is still divided", rim[10], 4);
 
-// 40 is below 55, so round(40 / 90) = 0; it is also below the smallest round
-// colony, so it stays 0 rather than being rescued to 1.
-check("speck below the smallest colony is dropped",
-      counted(newArray(80,120,40), newArray(0.9,0.9,0.4), ones), "1,1,0");
+// The median is what makes that hold. A mean over the same four colonies plus
+// one merged pair is dragged upward; the median is not.
+check("median resists an outlier",
+      coiMedian(newArray(600, 620, 650, 700, 5000)), 650);
+check("median of an even count averages the middle",
+      coiMedian(newArray(10, 20, 30, 40)), 25);
+check("median of one", coiMedian(arr1(7)), 7);
+check("median of nothing", coiMedian(newArray(0)), 0);
+check("median does not reorder its input",
+      "" + coiMedian(newArray(3, 1, 2)), "2");
 
-// 80 is not below 55, so round((80 - 28.2843) / 110) = 0 - but it is as big as
-// the smallest round colony, so the rescue branch makes it 1.
-check("area at the minimum is rescued to 1",
-      counted(newArray(80,120,80), newArray(0.9,0.9,0.4), ones), "1,1,1");
+// Nothing round enough to measure a colony by. There is then no honest basis
+// for dividing, so everything big enough counts as exactly one. v2 returned
+// all zeros here; an earlier draft of this divided by the minimum size and
+// turned one colony into two.
+check("no scale means no division",
+      counted(newArray(300,4000), newArray(0.2,0.3), newArray(1,1), 50), "1,1");
+check("no scale is reported as none", COI_SCALE_N, 0);
 
-// The thresholds are asymmetric in v2 and kept so: a particle exactly at
-// minMeanCirc is EXCLUDED from the scale ('>') but still counts as one ('>=').
-check("exactly at minMeanCirc still counts as one",
-      counted(newArray(100,100,100), newArray(0.9,0.9,0.85), ones), "1,1,1");
+// Below the operator's minimum colony size is not a colony, however round.
+check("below the minimum colony size counts nothing",
+      counted(newArray(600,600,40), newArray(0.9,0.9,0.95), ones, 300), "1,1,0");
 
-// Nothing round enough to set a scale: v2 returned all zeros, and the caller
-// reports "colonies not detected".
-check("no round particles gives no counts",
-      counted(newArray(300,400), newArray(0.2,0.3), newArray(1,1)), "0,0");
-
-// .length cannot be taken off a call directly in IJ1 - assign first.
-// REGRESSION, found by RD on a real plate: with exactly ONE round particle the
-// sample standard deviation divides by n-1 = 0 and returns NaN, which made
-// every clump NaN and the plate total NaN. v2 had the same hole. One sample has
-// no spread, so the sd is taken as 0.
-// circAreas = [500]: mean 500, sd NaN -> 0, MSM = MLG = 500.
-// The clump at 900 is not below MLG*0.5 (250), so round((900 - 0) / 500) = 2.
-check("one round particle does not give NaN",
-      counted(newArray(500,900), newArray(0.9,0.3), newArray(1,1)), "1,2");
-check("one round particle totals",
-      totalled(newArray(500,900), newArray(0.9,0.3), newArray(1,1)), 3);
+// A particle exactly at minMeanCirc counts as one and also sets the scale -
+// the asymmetric '>' / '>=' pair carried from v2 is gone.
+check("exactly at minMeanCirc counts as one",
+      counted(newArray(600,600,600), newArray(0.9,0.9,0.85), ones, 300), "1,1,1");
 
 // Zero areas would divide by zero; guarded so the result stays finite.
-zeroed = coiCountColonies(newArray(0,0), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5, "large", true, newArray(0));
+zeroed = coiCountColonies(newArray(0,0), newArray(0.9,0.3), newArray(1,1),
+                          0.85, 2.5, 0, 1.5, newArray(0));
 check("zero areas stay finite", isNaN(zeroed[1]), 0);
 
 empty = newArray(0);        // genuinely empty: length 0
-emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5, "large", true, newArray(0));
+emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5, 300, 1.5, empty);
 check("empty input", emptyOut.length, 0);
+
+// A per-particle scale overrides the plate one.
+scaled = coiCountColonies(newArray(600, 2000), newArray(0.9, 0.3), newArray(1,1),
+                          0.85, 2.5, 300, 1.5, newArray(600, 500));
+check("a local scale is used where given", scaled[1], 4);   // 2000/500
 
 // -- smoke calls --------------------------------------------------------------
 // Not assertions about behaviour so much as a guarantee that these bodies are

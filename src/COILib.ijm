@@ -241,6 +241,21 @@ function coiSum(arr){
 	return s;
 }
 
+function coiMedian(arr){
+	// The middle value. Used for the colony scale in place of the mean,
+	// because the mean is moved by whatever junk got through the size filter:
+	// on a sparse plate a dozen specks off the plate rim dragged "one colony"
+	// down to a speck, and every real colony was then divided by it and read
+	// as 3, 4 or 5. Half the values have to be wrong before a median moves.
+	n = arr.length;
+	if(n == 0) return 0;
+	sorted = Array.copy(arr);
+	Array.sort(sorted);
+	half = floor(n / 2);
+	if(n % 2 == 1) return sorted[half];
+	return (sorted[half - 1] + sorted[half]) / 2;
+}
+
 function coiMean(arr){
 	if(arr.length == 0) return NaN;
 	return coiSum(arr) / arr.length;
@@ -498,7 +513,7 @@ function coiOpenAway(iterations){
 // particle much larger than that is a clump, and its area is divided by a
 // typical colony area to estimate how many colonies it holds.
 
-function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
+function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc, minColonyArea,
                             cols, rows, minPerCell, ox, oy, w, h){
 	// A typical colony area FOR EACH PARTICLE, taken from the round colonies in
 	// its own part of the plate rather than from the whole plate at once.
@@ -519,11 +534,13 @@ function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
 	// Assigned first rather than returned directly: IJ1 does not reliably carry
 	// an ARRAY back through `return userfn(...)` - the caller gets something
 	// that fails on indexing with "Array expected".
-	out = coiLocalAreasByCell(areas, circs, cellOf, cols * rows, minMeanCirc, minPerCell);
+	out = coiLocalAreasByCell(areas, circs, cellOf, cols * rows, minMeanCirc,
+	                          minColonyArea, minPerCell);
 	return out;
 }
 
-function coiLocalAreasByCell(areas, circs, cellOf, nCells, minMeanCirc, minPerCell){
+function coiLocalAreasByCell(areas, circs, cellOf, nCells, minMeanCirc,
+                             minColonyArea, minPerCell){
 	// The same thing from a ready-made assignment, so Gridiron can use the
 	// wells themselves - gap and border excluded - rather than a clamped grid.
 	// A particle with no well still contributes to the plate mean and still
@@ -533,34 +550,52 @@ function coiLocalAreasByCell(areas, circs, cellOf, nCells, minMeanCirc, minPerCe
 	if(n == 0) return out;
 	if(nCells < 1) nCells = 1;
 
-	sums   = newArray(nCells);
+	// Medians, not means, for the same reason the plate scale is a median: a
+	// couple of merged pairs in a well must not redefine what a colony is there.
 	counts = newArray(nCells);
-
-	globalSum = 0;
-	globalN   = 0;
-
 	for(i = 0; i < n; i++){
-		if(circs[i] <= minMeanCirc) continue;        // not a single colony
-		globalSum += areas[i];
-		globalN++;
+		if(circs[i] <= minMeanCirc)   continue;      // not a single colony
+		if(areas[i] < minColonyArea)  continue;      // debris, not a colony
 		c = cellOf[i];
 		if(c < 0) continue;
-		sums[c]   += areas[i];
 		counts[c] += 1;
 	}
 
-	globalMean = 0;
-	if(globalN > 0) globalMean = globalSum / globalN;
+	plate = newArray(n);
+	pn = 0;
+	for(i = 0; i < n; i++){
+		if(circs[i] <= minMeanCirc)   continue;
+		if(areas[i] < minColonyArea)  continue;
+		plate[pn] = areas[i];
+		pn++;
+	}
+	plateScale = 0;
+	if(pn > 0) plateScale = coiMedian(Array.trim(plate, pn));
+
+	// One pass per cell that has enough colonies to be trusted. Cells are few
+	// (96 at most) and particles are few, so the cost does not matter.
+	cellScale = newArray(nCells);
+	for(c = 0; c < nCells; c++){
+		cellScale[c] = plateScale;
+		if(counts[c] < minPerCell) continue;
+		mine = newArray(counts[c]);
+		m = 0;
+		for(i = 0; i < n; i++){
+			if(circs[i] <= minMeanCirc)   continue;
+			if(areas[i] < minColonyArea)  continue;
+			if(cellOf[i] != c) continue;
+			mine[m] = areas[i];
+			m++;
+		}
+		if(m > 0) cellScale[c] = coiMedian(Array.trim(mine, m));
+	}
 
 	for(i = 0; i < n; i++){
 		c = cellOf[i];
-		// Nested, not `c >= 0 && counts[c] >= ...`: IJ1 does NOT short-circuit
-		// &&, so it evaluates counts[-1] and dies with "Index (-1) out of
-		// range" the moment a particle lands in a gap.
-		out[i] = globalMean;
-		if(c >= 0){
-			if(counts[c] >= minPerCell) out[i] = sums[c] / counts[c];
-		}
+		// Nested, not `c >= 0 && ...`: IJ1 does NOT short-circuit &&, so it
+		// evaluates cellScale[-1] and dies with "Index (-1) out of range".
+		out[i] = plateScale;
+		if(c >= 0) out[i] = cellScale[c];
 	}
 	return out;
 }
@@ -661,147 +696,131 @@ function coiRoiLabelCounts(){
 	return out;
 }
 
-function coiWellCoverage(cols, rows, gap, border, ox, oy, w, h, iw, ih){
-	// How much of each well is actually COVERED by growth, as a fraction of the
-	// well's drawn rectangle.
-	//
-	// Measured in pixels, not from particle areas added up by centroid, because
-	// a lawn that has run across several wells belongs to all of them. Its
-	// centroid is in one well and its area would be credited only there, which
-	// is how three obviously confluent wells came back as 0, 5 and a number.
-	//
-	// The particles are painted onto a scratch image rather than measured off
-	// the working one, so the polarity is known: 255 is growth, whatever
-	// BlackBackground and the inverting LUT happen to be doing.
-	out = newArray(maxOf(1, cols * rows));
-	src = getTitle();
-	newImage("COI_coverage", "8-bit black", iw, ih, 1);
-	scratch = getTitle();
-	setColor(255);
-	for(i = 0; i < roiManager("count"); i++){
-		roiManager("Select", i);
-		fill();
-	}
-	run("Select None");
-	for(j = 0; j < rows; j++){
-		for(i = 0; i < cols; i++){
-			r = coiCellRect(i, j, cols, rows, gap, border, ox, oy, w, h);
-			makeRectangle(r[0], r[1], r[2], r[3]);
-			getStatistics(pixels, mean);
-			out[j * cols + i] = mean / 255;
-		}
-	}
-	run("Select None");
-	close(scratch);
-	selectWindow(src);
-	return out;
-}
-
-function coiFlagFullWells(coverage, blobs, minCoverage, maxBlobShare){
-	// 1 where a well is too full to count: too much of it covered, by too few
-	// blobs. Those two together are what separates a crowded but RESOLVED well
-	// - a dozen colonies that the watershed kept apart - from a confluent one,
-	// where a handful of merged masses cover the same ground and the colony
-	// boundaries inside them no longer exist.
-	//
-	// Coverage alone cannot do it: a well of twelve separate colonies and a
-	// well of three merged lawns reach the same coverage. Blob count alone
-	// cannot either: a nearly empty well has few blobs and is perfectly
-	// countable. The average share of the well per blob is the thing.
-	//
-	// The minimum coverage is what stops a single roomy colony in an otherwise
-	// empty well - one blob, so a high share - from being called confluent.
-	out = newArray(coverage.length);
-	if(minCoverage <= 0 || maxBlobShare <= 0) return out;
-	for(c = 0; c < coverage.length; c++){
-		if(coverage[c] < minCoverage) continue;
-		d = blobs[c];
-		if(d < 1) d = 1;        // covered, but nothing resolved in it at all
-		share = coverage[c] / d;
-		if(share > maxBlobShare) out[c] = 1;
-	}
-	return out;
-}
-
-
 var COI_SCALE_N    = 0;   // how many particles set the scale, last call
 var COI_SCALE_MIN  = 0;   // smallest of them
 var COI_SCALE_MEAN = 0;   // their mean area
 var COI_SCALE_MAX  = 0;   // largest of them
 
-// clumpMode:
-//   "large"   - v2's rule. A big clump is divided by (max + mean) / 2, i.e. by
-//               a LARGER than typical colony, after subtracting one standard
-//               deviation. Both steps push the estimate down, which is why a
-//               blob plainly holding four or five colonies comes out as 2.
-//   "typical" - divide by the mean area of the round colonies, nothing
-//               subtracted. The straightforward estimator: blob area over
-//               typical colony area.
+// How a particle becomes a number of colonies.
 //
-// dropBelowSmallest:
-//   true  - v2's rule. A particle that is not round AND smaller than the
-//           smallest round colony counts as 0. This is a SECOND size filter,
-//           independent of the Min Size already applied by Analyze Particles,
-//           and it is why small colonies disappear without explanation.
-//   false - such a particle counts as 1. It passed the size filter the
-//           operator set, so it is taken at face value.
+// REWRITTEN after six test plates. v2's arithmetic - which this carried
+// faithfully until now - inferred everything from the particles it was given
+// and had no idea of what a colony actually is, so it failed in both
+// directions at once:
+//
+//   * The scale came from the MEAN area of the round particles. Junk off the
+//     plate rim is round, so on a sparse plate the junk WAS the scale, and
+//     single colonies several times its size came back as 3, 4, 5 and 9.
+//   * Anything not round was divided by that scale however small it was, so a
+//     slightly oval colony - one colony, plainly - was never allowed to be 1.
+//
+// Both are fixed by two changes:
+//
+//   * The scale is the MEDIAN of the round particles at or above the minimum
+//     colony size, so a minority of specks cannot move it.
+//   * A particle smaller than splitAbove x the scale is ONE colony, round or
+//     not. Division is reserved for blobs that are plainly several colonies.
+//
+// Particles below minColonyArea are not colonies at all and count 0. That is
+// the operator's statement of what a colony is, not something inferred.
 
 function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect,
-                          clumpMode, dropBelowSmallest, localScales){
+                          minColonyArea, splitAbove, localScales){
 	out = newArray(areas.length);          // zeros
 	COI_SCALE_N = 0; COI_SCALE_MIN = 0; COI_SCALE_MEAN = 0; COI_SCALE_MAX = 0;
 	if(areas.length == 0) return out;
 
-	// Areas of the particles round enough to be taken as single colonies.
-	// NOTE the asymmetry, kept from v2: this test is '>' while the per-particle
-	// test below is '>='. They differ for a particle exactly at the threshold.
-	circAreas = newArray(areas.length);
+	// What one colony looks like: round, and big enough to be one.
+	cand = newArray(areas.length);
 	n = 0;
 	for(i = 0; i < areas.length; i++){
-		if(circs[i] > minMeanCirc){ circAreas[n] = areas[i]; n++; }
+		if(circs[i] < minMeanCirc)     continue;
+		if(areas[i] < minColonyArea)   continue;
+		cand[n] = areas[i];
+		n++;
 	}
 
-	// No round particles at all: no scale to judge clumps by, so v2 returned
-	// all zeros. Preserved - the caller reports "colonies not detected".
-	if(n == 0) return out;
-
-	circAreas = Array.trim(circAreas, n);
-	Array.getStatistics(circAreas, aMin, aMax, aMean, aSD);
-
-	// With exactly ONE round particle the sample standard deviation divides by
-	// n-1 = 0 and comes back NaN, which then poisons the clump branch below.
-	// One sample has no spread, so zero is the right value.
-	if(isNaN(aSD)) aSD = 0;
-
-	COI_SCALE_N = n; COI_SCALE_MIN = aMin; COI_SCALE_MEAN = aMean; COI_SCALE_MAX = aMax;
-
-	MSM = (aMin + aMean) / 2;              // a small colony
-	MLG = (aMax + aMean) / 2;              // a large one
-	if(MSM <= 0) MSM = 1;
-	if(MLG <= 0) MLG = 1;
-	if(aMean <= 0) aMean = 1;
+	if(n > 0){
+		cand = Array.trim(cand, n);
+		Array.getStatistics(cand, aMin, aMax, aMean, aSD);
+		scale = coiMedian(cand);
+		COI_SCALE_N = n; COI_SCALE_MIN = aMin; COI_SCALE_MAX = aMax;
+		COI_SCALE_MEAN = scale;            // the median, which is what is used
+		if(scale <= 0) scale = 1;
+	} else {
+		// Nothing round enough to measure one colony by. There is then no
+		// honest basis for dividing anything, so every particle big enough to
+		// be a colony counts as exactly one. v2 returned all zeros here and
+		// an earlier draft of this divided by the minimum size, which turned
+		// one colony into two.
+		scale = 0;
+	}
+	if(splitAbove < 1) splitAbove = 1;
 
 	for(i = 0; i < areas.length; i++){
-		out[i] = 1;
-		if(circs[i] >= minMeanCirc){
-			out[i] = 1;                    // round: one colony
-		} else if(clumpMode == "local"){
-			// A typical colony where THIS particle is, not across the plate.
-			scale = aMean;
-			if(i < localScales.length && localScales[i] > 0) scale = localScales[i];
-			out[i] = round(areas[i] / scale);
-		} else if(clumpMode == "typical"){
-			out[i] = round(areas[i] / aMean);
+		if(areas[i] < minColonyArea){ out[i] = 0; continue; }   // not a colony
+		if(aspects[i] > maxAspect){   out[i] = 0; continue; }   // too elongated
+
+		s = scale;
+		if(i < localScales.length){
+			if(localScales[i] > 0) s = localScales[i];          // this well's own
+		}
+		if(s <= 0){ out[i] = 1; continue; }                     // no scale: one
+
+		if(areas[i] < splitAbove * s){
+			out[i] = 1;                    // one colony, round or not
 		} else {
-			if(areas[i] < MLG * 0.5) out[i] = round(areas[i] / MSM);
-			else                     out[i] = round((areas[i] - aSD) / MLG);
+			out[i] = round(areas[i] / s);
+			if(out[i] < 1) out[i] = 1;
 		}
-		if((out[i] <= 0) && (areas[i] >= aMin)) out[i] = 1;
-		if((out[i] <= 0) && (areas[i] <  aMin)){
-			if(dropBelowSmallest) out[i] = 0;
-			else                  out[i] = 1;
-		}
-		if(aspects[i] > maxAspect)              out[i] = 0;   // too elongated
+	}
+	return out;
+}
+
+
+// ------------------------------------------- growth that cannot be counted --
+// What separates a well that can be counted from one that cannot is the SHAPE
+// of the growth in it, not how much of it there is and not how many pieces the
+// watershed made.
+//
+// Six test plates settled this. Coverage cannot do it: a dozen separate
+// colonies and three merged lawns cover the same ground. Piece count cannot
+// either, in either direction: large well-separated colonies are few pieces
+// and perfectly countable, while a confluent lawn is cut by the watershed into
+// dozens of pieces and looks busy. But the PIECES differ - colonies that merely
+// touch cut into round pieces, a lawn cuts into irregular ones - and a lawn's
+// pieces are each much larger than one colony. So:
+//
+//   a merged mass = not round, AND much bigger than one colony
+//   a well is refused when most of its growth area is in merged masses
+
+function coiFlagMergedMass(areas, circs, minMeanCirc, scale, bigMultiple){
+	out = newArray(areas.length);
+	if(scale <= 0) return out;
+	for(i = 0; i < areas.length; i++){
+		if(circs[i] >= minMeanCirc)            continue;   // round: a colony
+		if(areas[i] > bigMultiple * scale) out[i] = 1;
+	}
+	return out;
+}
+
+function coiFlagUnresolvedWells(areas, merged, cellOf, nCells, maxMergedFraction){
+	// 1 where most of a well's growth is in merged masses, so the well's number
+	// would be a division rather than a count.
+	if(nCells < 1) nCells = 1;
+	total  = newArray(nCells);
+	lumped = newArray(nCells);
+	for(i = 0; i < areas.length; i++){
+		c = cellOf[i];
+		if(c < 0) continue;
+		total[c] += areas[i];
+		if(merged[i] == 1) lumped[c] += areas[i];
+	}
+	out = newArray(nCells);
+	if(maxMergedFraction <= 0) return out;             // rule switched off
+	for(c = 0; c < nCells; c++){
+		if(total[c] <= 0) continue;
+		if(lumped[c] / total[c] > maxMergedFraction) out[c] = 1;
 	}
 	return out;
 }

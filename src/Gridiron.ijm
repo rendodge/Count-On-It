@@ -72,60 +72,63 @@ Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addMessage("The grid:");
 	Dialog.addNumber("Rows:", coiRecallNum("grid.rows", 8));
 	Dialog.addNumber("Columns:", coiRecallNum("grid.cols", 12));
-	// These decide what is counted, not just what is drawn. A particle must
-	// fall INSIDE a drawn well rectangle; growth in a gap, in the border, or
-	// off the grid belongs to no well and is counted nowhere.
-	Dialog.addNumber("Gap between wells (px, excluded from counting):",
-	                 coiRecallNum("grid.gap", 10));
-	Dialog.addNumber("Border inset at the edges (px, excluded from counting):",
-	                 coiRecallNum("grid.border", 30));
+	// Both default to 0, so the wells tile the rectangle exactly and nothing is
+	// excluded. They still work if set: a particle must fall INSIDE a drawn
+	// well rectangle, and growth in a gap or border belongs to no well. But
+	// insetting is NOT how plate-rim junk is dealt with - the minimum colony
+	// size is, below.
+	Dialog.addNumber("Gap between wells (px, 0 = none):",
+	                 coiRecallNum("grid.gap", 0));
+	Dialog.addNumber("Border inset at the edges (px, 0 = none):",
+	                 coiRecallNum("grid.border", 0));
 
-	Dialog.addMessage("Particle filter:");
-	Dialog.addNumber("Min size (px):", coiRecallNum("grid.minsize", 25));
-	Dialog.addString("Max size (px):", coiRecall("grid.maxsize", "Infinity"), 10);
+	Dialog.addMessage("What counts as a colony:");
+	// THE most important number in the tool, and the one that was wrong. It is
+	// both the size filter and the statement of scale everything else rests on.
+	// At 25 px every speck of debris off the plate rim passed, and because
+	// specks are round they set the colony scale - so real colonies, several
+	// times their size, were divided and read as 3, 4 or 5.
+	//
+	// Images are scaled to a 3000 px long edge, so this is comparable between
+	// plates. A colony on these plates runs 500-2500 px of area.
+	Dialog.addNumber("Smallest colony (px of area):",
+	                 coiRecallNum("grid.minsize", 300));
+	// Better than typing it: draw round the smallest colony on the first plate
+	// and let the tool measure it. One drag per batch.
+	Dialog.addCheckbox("Set that by drawing round a colony on the first plate",
+	                   coiRecallNum("grid.bysize", 1));
 	Dialog.addNumber("Min circularity:", coiRecallNum("grid.mincirc", 0.5));
 	Dialog.addNumber("Max aspect ratio:", coiRecallNum("grid.maxaspect", 2.5));
 
 	Dialog.addMessage("Counting:");
+	Dialog.addString("Max size (px):", coiRecall("grid.maxsize", "Infinity"), 10);
 	// v2 hard-coded this at 0.85 where nobody could see it, yet it decides
 	// which particles set the scale for every clump estimate on the plate.
 	Dialog.addNumber("Round enough to be one colony (circularity):",
 	                 coiRecallNum("grid.meancirc", 0.85));
-	Dialog.addChoice("Estimate clumps by dividing by:",
+	Dialog.addChoice("Size a clump against:",
 	                 newArray("a typical colony in the same well",
-	                          "a typical colony on the plate",
-	                          "a large colony on the plate (2beta)"),
+	                          "a typical colony on the plate"),
 	                 coiRecall("grid.clump", "a typical colony in the same well"));
 	Dialog.addNumber("   same well: round colonies needed before trusting it:",
 	                 coiRecallNum("grid.percell", 3));
-	// v2 silently applied a SECOND size filter: anything not round and smaller
-	// than the smallest round colony was dropped, whatever Min Size said.
-	Dialog.addCheckbox("Drop particles smaller than the smallest round colony (2beta)",
-	                   coiRecallNum("grid.dropsmall", 0));
-	// Reflections and scratches are as bright as colonies, so no threshold
-	// separates them - but they are only a few pixels WIDE however long they
-	// run, and a morphological Open deletes anything thinner than its
-	// structuring element. 0 disables it, which is what 2beta did.
+
 	Dialog.addNumber("Open iterations (removes thin reflections):",
 	                 coiRecallNum("grid.open", 3));
 
-	Dialog.addMessage("Wells too full to count:");
-	// A confluent well has no colony boundaries left inside it, so dividing its
-	// area by a typical colony is arithmetic on a number that stopped meaning
-	// anything. Such a well reports N/A rather than a figure.
-	//
-	// Two conditions together, because neither works alone. Coverage alone
-	// cannot separate twelve separate colonies from three merged lawns - they
-	// reach the same coverage. Blob count alone cannot either - a nearly empty
-	// well has few blobs and counts perfectly well. What distinguishes them is
-	// how much of the well EACH blob covers on average.
-	//
-	// The minimum coverage is the floor that stops one roomy colony in an empty
-	// well - a single blob, so a high share - being called confluent.
-	Dialog.addNumber("Refuse a well covered more than this much (0 = never):",
-	                 coiRecallNum("grid.mincover", 0.15));
-	Dialog.addNumber("   whose average blob covers more than this % of it:",
-	                 coiRecallNum("grid.maxshare", 3.5));
+	Dialog.addMessage("Wells too merged to count:");
+	// A well is refused when most of its growth is in MERGED MASSES: pieces
+	// that are not round and are much larger than one colony. That is what
+	// separates a lawn from colonies that merely touch - a lawn's pieces are
+	// irregular and large, touching colonies cut into round ones. Six test
+	// plates were needed to establish that neither coverage nor piece count
+	// can make this distinction and shape can.
+	Dialog.addNumber("Refuse a well when this much of its growth is merged (0 = never):",
+	                 coiRecallNum("grid.maxmerged", 0.5));
+	// A backstop in plain colony counts, for anyone who would rather say
+	// "above this many is not a count" outright. Off by default.
+	Dialog.addNumber("Refuse a well estimated above this many colonies (0 = off):",
+	                 coiRecallNum("grid.maxcount", 0));
 
 	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
 	                 coiRecall("grid.method", "watershed"));
@@ -161,16 +164,15 @@ maxAspect   = Dialog.getNumber();
 meanCirc    = Dialog.getNumber();
 perCell     = Dialog.getNumber();
 openIters   = Dialog.getNumber();
-minCover    = Dialog.getNumber();
-maxSharePct = Dialog.getNumber();
+maxMerged   = Dialog.getNumber();
+maxCount    = Dialog.getNumber();
 plateMM     = Dialog.getNumber();
 
-dropSmall   = Dialog.getCheckbox();
+sizeByEye   = Dialog.getCheckbox();
 allowManual = Dialog.getCheckbox();
 
 clumpMode = "typical";
 if(startsWith(clumpPick, "a typical colony in the same well")) clumpMode = "local";
-if(startsWith(clumpPick, "a large"))                           clumpMode = "large";
 
 coiPrefSet("grid.source", source);
 coiPrefSet("grid.clump", clumpPick);
@@ -182,18 +184,25 @@ coiPrefSet("grid.rows", rows);
 coiPrefSet("grid.cols", cols);
 coiPrefSet("grid.gap", gap);
 coiPrefSet("grid.border", border);
-coiPrefSet("grid.minsize", minSize);
 coiPrefSet("grid.mincirc", minCirc);
 coiPrefSet("grid.maxaspect", maxAspect);
 coiPrefSet("grid.meancirc", meanCirc);
 coiPrefSet("grid.percell", perCell);
 coiPrefSet("grid.open", openIters);
-coiPrefSet("grid.mincover", minCover);
-coiPrefSet("grid.maxshare", maxSharePct);
-maxShare = maxSharePct / 100;
+coiPrefSet("grid.maxmerged", maxMerged);
+coiPrefSet("grid.maxcount", maxCount);
 coiPrefSet("grid.platemm", plateMM);
-coiPrefSet("grid.dropsmall", dropSmall);
+coiPrefSet("grid.bysize", sizeByEye);
 coiPrefSet("grid.manual", allowManual);
+
+// A particle smaller than this multiple of a typical colony is ONE colony,
+// round or not. Division is for blobs plainly holding several. Not a dialog
+// field: with a sound scale there is nothing to tune here, and every extra
+// dial is another thing to set wrong.
+SPLIT_ABOVE = 1.5;
+// A piece that is not round and larger than this multiple of a colony is a
+// merged mass rather than a colony.
+MERGED_ABOVE = 3.0;
 
 if(maxSize == "") maxSize = "Infinity";
 rows = round(rows);
@@ -309,6 +318,17 @@ for(n = 0; n < list.length; n++){
 		getDimensions(gw, gh, gch, gsl, gfr);
 		gridW = gw;  gridH = gh;
 
+		// --- 1b. what a colony is, once per batch --------------------------
+		// Typing a pixel area is guesswork, and getting it wrong is what made
+		// every other number wrong: too small and plate-rim debris passes the
+		// filter AND sets the colony scale. Drawing round the smallest colony
+		// takes one drag and is a direct measurement.
+		if(sizeByEye){
+			sizeByEye = false;                 // first plate only
+			minSize = askColonySize(minSize);
+			coiPrefSet("grid.minsize", minSize);
+		}
+
 		// A clean copy to compose the receipt against.
 		run("Duplicate...", "title=Overlay_" + title);
 		overlayTitle = getTitle();
@@ -339,7 +359,7 @@ for(n = 0; n < list.length; n++){
 		cellParts    = newArray(cells);
 		cellScale    = newArray(cells);
 		cellBiggest  = newArray(cells);
-		cellCover    = newArray(cells);
+		cellMerged   = newArray(cells);
 		cellNA       = newArray(cells);
 		nOutside = 0;
 		total = 0;
@@ -373,15 +393,13 @@ for(n = 0; n < list.length; n++){
 			localScale = newArray(0);
 			if(clumpMode == "local"){
 				localScale = coiLocalAreasByCell(keptAreas, keptCircs, keptCell,
-				                                 cells, meanCirc, perCell);
+				                                 cells, meanCirc, minSize, perCell);
 			}
 
 			// The whole plate at once - the same call Circus makes, so the two
-			// tools cannot drift apart. No rim rejection: a rectangular plate
-			// has no circular rim for a streak to follow, and Open iterations
-			// is what removes thin reflections here.
+			// tools cannot drift apart.
 			kept   = coiCountColonies(keptAreas, keptCircs, keptAsp,
-			                          meanCirc, maxAspect, clumpMode, dropSmall,
+			                          meanCirc, maxAspect, minSize, SPLIT_ABOVE,
 			                          localScale);
 			counts = coiScatterWhereZero(kept, rejected);
 
@@ -397,12 +415,20 @@ for(n = 0; n < list.length; n++){
 			cellScale   = coiCellSums(roundFlags, cellOf, cells);
 			cellBiggest = coiCellMaxima(counts, cellOf, cells);
 
-			// How full each well actually is, measured in pixels rather than by
-			// adding up particle areas: a lawn that has run across several
-			// wells covers all of them, though its centroid is in only one.
-			cellCover = coiWellCoverage(cols, rows, gap, border,
-			                            0, 0, gridW, gridH, gridW, gridH);
-			cellNA    = coiFlagFullWells(cellCover, cellParts, minCover, maxShare);
+			// Which wells cannot be counted: most of their growth in pieces
+			// that are not round and are much larger than one colony.
+			merged = coiFlagMergedMass(areas, circs, meanCirc,
+			                           COI_SCALE_MEAN, MERGED_ABOVE);
+			for(k = 0; k < nResults; k++) if(rejected[k] != 0) merged[k] = 0;
+			cellMerged = coiCellSums(merged, cellOf, cells);
+			cellNA = coiFlagUnresolvedWells(coiKeepWhereZero(areas, rejected),
+			                                coiKeepWhereZero(merged, rejected),
+			                                keptCell, cells, maxMerged);
+			// The plain backstop, for anyone who would rather say outright
+			// that above some number is not a count.
+			if(maxCount > 0){
+				for(c = 0; c < cells; c++) if(cellCounts[c] > maxCount) cellNA[c] = 1;
+			}
 
 			// A refused well contributes nothing to the plate total, and its
 			// particles are drawn orange so the receipt shows what was refused.
@@ -412,7 +438,9 @@ for(n = 0; n < list.length; n++){
 			}
 
 			total = countableTotal(cellCounts, cellNA);
-			if(total <= 0 && coiSum(cellNA) == 0) notes = "colonies not detected";
+			if(coiSum(cellNA) == 0){
+				if(total <= 0) notes = "colonies not detected";
+			}
 			coiMarkColonies(counts, rejected);
 		}
 		nRefused = coiSum(cellNA);
@@ -476,10 +504,29 @@ for(n = 0; n < list.length; n++){
 
 			cellCounts = coiCellSums(roiLabels, roiCell, cells);
 			cellParts  = coiCellSums(roiOnes, roiCell, cells);
-			cellCover  = coiWellCoverage(cols, rows, gap, border,
-			                             0, 0, gridW, gridH, gridW, gridH);
-			cellNA     = coiFlagFullWells(cellCover, cellParts, minCover, maxShare);
-			nRefused   = coiSum(cellNA);
+			// The wells are judged again from what is left. Deleting the lawn
+			// out of a refused well should make it countable, and the operator
+			// has no other way to say so. Judged on the ROI labels: an outline
+			// the counter called a merged mass still carries its "#".
+			roiMerged = newArray(roiLabels.length);
+			for(a = 0; a < roiLabels.length; a++){
+				roiManager("Select", a);
+				if(selectionName == "#") roiMerged[a] = 1;
+			}
+			run("Select None");
+			roiAreas = newArray(roiLabels.length);
+			for(a = 0; a < roiLabels.length; a++){
+				roiManager("Select", a);
+				getStatistics(pxArea);
+				roiAreas[a] = pxArea;
+			}
+			run("Select None");
+			cellNA   = coiFlagUnresolvedWells(roiAreas, roiMerged, roiCell,
+			                                  cells, maxMerged);
+			if(maxCount > 0){
+				for(c = 0; c < cells; c++) if(cellCounts[c] > maxCount) cellNA[c] = 1;
+			}
+			nRefused = coiSum(cellNA);
 
 			total       = countableTotal(cellCounts, cellNA);
 			manualDelta = total - autoTotal;
@@ -537,7 +584,7 @@ for(n = 0; n < list.length; n++){
 
 		saveAs("Jpeg", outDir + File.nameWithoutExtension + suffix);
 		writeWellRows(list[n], cellCounts, autoCounts, cellParts, cellScale,
-		              cellBiggest, cellCover, cellNA);
+		              cellBiggest, cellMerged, cellNA);
 		wideNames = Array.concat(wideNames, list[n]);
 		for(c = 0; c < cells; c++)
 			wideCells[c] = wideCells[c] + "," + wellValue(cellCounts[c], cellNA[c]);
@@ -638,6 +685,45 @@ function gridStep(label){
 	getSelectionBounds(fx, fy, fw, fh);
 	Overlay.remove;
 	return newArray(fx, fy, fw, fh);
+}
+
+function askColonySize(current){
+	// Drag an oval over the smallest thing that counts as a colony; its area
+	// becomes the minimum. SPACE accepts, and accepting without a selection
+	// keeps whatever was typed in the dialog.
+	//
+	// A polled loop rather than waitForUser so the status line can keep saying
+	// what the current selection measures while it is being adjusted.
+	run("Select None");
+	setTool("oval");
+	status = "GRIDIRON: drag an oval over the SMALLEST colony, then SPACE" +
+	         "  (SPACE alone keeps " + current + " px)";
+	showStatus(status);
+
+	tick = 0;
+	area = current;
+	while(true){
+		tick = tick + 1;
+		if(selectionType() == 0 || selectionType() == 1){
+			getStatistics(picked);
+			if(picked > 0){
+				area = picked;
+				if(tick % 5 == 0)
+					showStatus("GRIDIRON: that colony is " + d2s(area, 0) +
+					           " px - SPACE to accept");
+			}
+		} else if(tick % 10 == 0){
+			showStatus(status);
+		}
+		if(isKeyDown("space")){
+			coiAwaitKeyRelease("space");
+			run("Select None");
+			if(area < 1) area = current;
+			showStatus("GRIDIRON: smallest colony set to " + d2s(area, 0) + " px");
+			return area;
+		}
+		wait(20);
+	}
 }
 
 function gridironWatershed(){
@@ -762,23 +848,23 @@ function gridHeader(){
 	// `well_coverage` and `particles` are the two figures the refusal is
 	// decided from, so the thresholds can be set from a finished run.
 	return "timestamp,tool,version,image,well,row,col,colonies,countable," +
-	       "auto_colonies,particles,well_coverage,well_scale_colonies,largest_clump," +
+	       "auto_colonies,particles,merged_blobs,well_scale_colonies,largest_clump," +
 	       "particles_outside_wells,grid_rows,grid_cols,threshold_low,threshold_high," +
 	       "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ," +
-	       "open_iterations,min_coverage,max_blob_share,clump_mode,drop_small," +
-	       "plate_scale_colonies,plate_scale_mean_area,grid_mm,notes";
+	       "open_iterations,min_colony_area,max_merged_fraction,max_colonies,clump_mode," +
+	       "plate_scale_colonies,plate_scale_median_area,grid_mm,notes";
 }
 
 function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
-                       cover, refused){
+                       mergedBlobs, refused){
 	// One row per well, appended as each plate is accepted so an interrupted
 	// batch still leaves its finished plates on disk.
 	settings = "," + nOutside + "," + rows + "," + cols + "," + lowCut + "," + highCut + "," +
 	           coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 	           minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
 	           maxAspect + "," + meanCirc + "," + openIters + "," +
-	           minCover + "," + maxShare + "," +
-	           coiCsvEscape(clumpMode) + "," + dropSmall + "," +
+	           minSize + "," + maxMerged + "," + maxCount + "," +
+	           coiCsvEscape(clumpMode) + "," +
 	           COI_SCALE_N + "," + d2s(COI_SCALE_MEAN, 1) + "," + plateMM + "," +
 	           coiCsvEscape(notes);
 	when = coiStamp();
@@ -789,7 +875,7 @@ function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
 			      coiCsvEscape(image) + "," + coiWellLabel(j, i) + "," +
 			      (j + 1) + "," + (i + 1) + "," +
 			      wellValue(counts[c], refused[c]) + "," + (1 - refused[c]) + "," +
-			      autos[c] + "," + parts[c] + "," + d2s(cover[c], 4) + "," +
+			      autos[c] + "," + parts[c] + "," + mergedBlobs[c] + "," +
 			      scaleCounts[c] + "," + biggest[c] + settings;
 			coiCsvAppend(csv, row);
 		}

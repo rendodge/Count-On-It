@@ -41,9 +41,9 @@ rows = 2; cols = 3; border = 0; gap = 0;
 lowCut = 40; highCut = 255;
 method = "watershed"; channel = "grays";
 minSize = 25; maxSize = "Infinity"; minCirc = 0.5; maxAspect = 2.5;
-meanCirc = 0.85; openIters = 3; clumpMode = "local"; dropSmall = 0;
+meanCirc = 0.85; openIters = 3; clumpMode = "local";
 plateMM = 110; notes = "a note, with a comma";
-minCover = 0.15; maxShare = 0.035; nOutside = 4;
+minSize = 300; maxMerged = 0.5; maxCount = 0; nOutside = 4;
 
 // -- what a well is worth ------------------------------------------------------
 // One definition, so the receipt, the long file and the matrix cannot disagree
@@ -98,7 +98,7 @@ coiCsvStart(csv, gridHeader());
 notes = "plain";
 writeWellRows("plate-one.jpg", counts, counts, newArray(1,2,3,4,5,6),
               scaleCounts, newArray(1,1,1,1,1,1),
-              newArray(0.1, 0.2, 0.9, 0.1, 0.1, 0.1), newArray(0,0,1,0,0,0));
+              newArray(0, 0, 2, 0, 0, 0), newArray(0,0,1,0,0,0));
 lines = split(File.openAsString(csv), "\n");
 check("a row per well plus the header", lines.length, 7);
 // Assigned first: IJ1 will not index the result of a call in place
@@ -109,7 +109,7 @@ third = split(lines[3], ",");
 check("refused well reads N/A", third[7], "N/A");
 check("refused well is not countable", third[8], "0");
 check("refused well keeps its would-be count", third[9], "2");
-check("well coverage reaches the row", third[11], "0.9000");
+check("merged blobs reach the row", third[11], "2");
 check("particles outside wells reaches the row", third[14], "4");
 
 head = split(lines[0], ",");
@@ -184,11 +184,12 @@ close();
 
 // -- what cannot be tested here ------------------------------------------------
 // coiRoiCellIndices, coiRoiLabelCounts, coiMarkColonies and coiSumRoiLabels
-// read the ROI manager; coiWellCoverage paints it onto a scratch image.
+// read the ROI manager; askColonySize and gridStep poll the keyboard.
 // Reaching them headlessly was tried: roiManager() throws
 // java.awt.HeadlessException, because the manager is a window. Everything they
-// FEED is pure and tested above - coiCellSums, coiFlagFullWells, wellValue,
-// countableTotal - so what is untested is the reading, not the judgement.
+// FEED is pure and tested above - coiCellSums, coiFlagUnresolvedWells,
+// coiFlagMergedMass, coiCountColonies, wellValue, countableTotal - so what is
+// untested is the reading, not the judgement.
 //
 // Check in Fiji: put a plate through with "Pause on each plate" ticked, delete
 // the growth out of a refused well and confirm it stops saying N/A, and add a

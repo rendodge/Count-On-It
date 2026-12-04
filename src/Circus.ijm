@@ -47,7 +47,7 @@ Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addDirectory("Receipts to:",  coiRecall("circus.outdir", ""));
 
 	Dialog.addMessage("Particle filter:");
-	Dialog.addNumber("Min size (px):", coiRecallNum("circus.minsize", 25));
+	Dialog.addNumber("Smallest colony (px of area):", coiRecallNum("circus.minsize", 300));
 	Dialog.addString("Max size (px):", coiRecall("circus.maxsize", "Infinity"), 10);
 	Dialog.addNumber("Min circularity:", coiRecallNum("circus.mincirc", 0.5));
 	Dialog.addNumber("Max aspect ratio:", coiRecallNum("circus.maxaspect", 2.5));
@@ -61,9 +61,8 @@ Dialog.create("CIRCUS " + coiVersion());
 	// How a blob is turned into a number of colonies. v2 divided by a
 	// larger-than-typical colony and subtracted a standard deviation first,
 	// which is why a blob plainly holding four came out as 2.
-	Dialog.addChoice("Estimate clumps by dividing by:",
-	                 newArray("local colony area", "typical colony area",
-	                          "large colony area (2beta)"),
+	Dialog.addChoice("Size a clump against:",
+	                 newArray("local colony area", "typical colony area"),
 	                 coiRecall("circus.clump", "local colony area"));
 	// Colony size varies across a crowded plate - roomy edges grow large
 	// colonies, the crowded middle small ones - so one mean for the whole plate
@@ -73,11 +72,6 @@ Dialog.create("CIRCUS " + coiVersion());
 	                 coiRecallNum("circus.cells", 4));
 	Dialog.addNumber("   local: colonies needed per cell:",
 	                 coiRecallNum("circus.percell", 5));
-
-	// v2 silently applied a SECOND size filter: anything not round and smaller
-	// than the smallest round colony was dropped, whatever Min Size said.
-	Dialog.addCheckbox("Drop particles smaller than the smallest round colony (2beta)",
-	                   coiRecallNum("circus.dropsmall", 0));
 
 	// Reflections off the plate rim are as bright as colonies, so no threshold
 	// separates them - but they are only a few pixels WIDE however long they
@@ -122,10 +116,12 @@ meanCirc   = Dialog.getNumber();
 clumpPick  = Dialog.getChoice();
 gridCells  = Dialog.getNumber();
 perCell    = Dialog.getNumber();
-dropSmall  = Dialog.getCheckbox();
 clumpMode  = "typical";
-if(startsWith(clumpPick, "large")) clumpMode = "large";
 if(startsWith(clumpPick, "local")) clumpMode = "local";
+
+// A particle below this multiple of a typical colony is ONE colony, round or
+// not, rather than being divided. See coiCountColonies.
+SPLIT_ABOVE = 1.5;
 openIters  = Dialog.getNumber();
 rimReject  = Dialog.getCheckbox();
 rimElong   = Dialog.getNumber();
@@ -145,7 +141,6 @@ coiPrefSet("circus.meancirc", meanCirc);
 coiPrefSet("circus.clump", clumpPick);
 coiPrefSet("circus.cells", gridCells);
 coiPrefSet("circus.percell", perCell);
-coiPrefSet("circus.dropsmall", dropSmall);
 coiPrefSet("circus.open", openIters);
 coiPrefSet("circus.rimreject", rimReject);
 coiPrefSet("circus.rimelong", rimElong);
@@ -204,7 +199,7 @@ csv = coiUniquePath(outDir, "Circus-counts_" + coiFileStamp(), ".csv");
 coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
                  "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
                  "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"
-                 + "auto_colonies,manual_added,clump_mode,drop_small,scale_particles,scale_min_area,scale_mean_area,"
+                 + "auto_colonies,manual_added,clump_mode,scale_particles,scale_min_area,scale_median_area,"
                  + "scale_max_area,largest_clump,rim_streaks,notes");
 
 
@@ -321,7 +316,7 @@ for(n = 0; n < list.length; n++){
 			localScale = newArray(0);
 			if(clumpMode == "local"){
 				localScale = coiLocalColonyAreas(areas, circs, partX, partY, meanCirc,
-				                                 gridCells, gridCells, perCell,
+				                                 minSize, gridCells, gridCells, perCell,
 				                                 plateX, plateY, plateW, plateH);
 			}
 
@@ -337,14 +332,14 @@ for(n = 0; n < list.length; n++){
 				kept = coiCountColonies(coiKeepWhereZero(areas, streaks),
 				                        coiKeepWhereZero(circs, streaks),
 				                        coiKeepWhereZero(aspects, streaks),
-				                        meanCirc, maxAspect, clumpMode, dropSmall,
+				                        meanCirc, maxAspect, minSize, SPLIT_ABOVE,
 				                        coiKeepWhereZero(localScale, streaks));
 				// Back into their original positions, so the labels line up
 				// with the ROI manager.
 				counts = coiScatterWhereZero(kept, streaks);
 			} else {
 				counts = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect,
-				                          clumpMode, dropSmall, localScale);
+				                          minSize, SPLIT_ABOVE, localScale);
 			}
 			nStreaks = coiSum(streaks);
 			total   = coiSum(counts);
@@ -446,7 +441,7 @@ for(n = 0; n < list.length; n++){
 		      coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 		      minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
 		      maxAspect + "," + meanCirc + "," + openIters + "," +
-		      autoTotal + "," + manualAdded + "," + coiCsvEscape(clumpMode) + "," + dropSmall + "," +
+		      autoTotal + "," + manualAdded + "," + coiCsvEscape(clumpMode) + "," +
 		      COI_SCALE_N + "," + d2s(COI_SCALE_MIN, 1) + "," + d2s(COI_SCALE_MEAN, 1) + "," +
 		      d2s(COI_SCALE_MAX, 1) + "," + biggest + "," + nStreaks + "," +
 		      coiCsvEscape(notes);

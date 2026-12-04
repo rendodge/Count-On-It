@@ -684,6 +684,37 @@ scaled = coiCountColonies(newArray(600, 2000), newArray(0.9, 0.3), newArray(1,1)
                           0.85, 2.5, 300, 1.5, newArray(600, 500));
 check("a local scale is used where given", scaled[1], 4);   // 2000/500
 
+// -- the control panel ---------------------------------------------------------
+// The panel is re-created at each step rather than mutated, because IJ1 has no
+// API to change a dialog that is already up. So every step must pad to the
+// SAME number of instruction lines or the box visibly resizes between steps,
+// which is the whole illusion.
+function lineCount(s){
+	n = 1;
+	for(i = 0; i < lengthOf(s); i++){ if(substring(s, i, i + 1) == "\n") n++; }
+	return n;
+}
+want = coiPanelLines();
+check("a short message is padded out", lineCount(coiPanelPad("one")), want);
+check("a two-line message too", lineCount(coiPanelPad("one\ntwo")), want);
+check("an already-full message is untouched",
+      lineCount(coiPanelPad("1\n2\n3\n4\n5\n6\n7\n8")), want);
+// A message longer than the panel is left alone rather than truncated - the
+// box grows, which is better than losing an instruction.
+check("an over-long message keeps every line",
+      lineCount(coiPanelPad("1\n2\n3\n4\n5\n6\n7\n8\n9\n10")), 10);
+check("the text itself survives", startsWith(coiPanelPad("hello"), "hello"), 1);
+
+// The logo is built with fromCharCode, not a literal degree sign: a non-ASCII
+// byte in the source has to survive every editor between here and someone
+// else's Fiji.
+logo = coiLogoTail();
+at = indexOf(logo, "><(((");
+hasFish = 0;
+if(at >= 0) hasFish = 1;
+check("the logo has its fish", hasFish, 1);
+check("and a tail on the other side", endsWith(logo, ")))><"), 1);
+
 // -- smoke calls --------------------------------------------------------------
 // Not assertions about behaviour so much as a guarantee that these bodies are
 // PARSED. IJ1 parses a function only when it is called, so an untested

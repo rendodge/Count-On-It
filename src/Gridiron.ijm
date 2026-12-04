@@ -331,7 +331,7 @@ for(n = 0; n < list.length; n++){
 		notes = "";
 
 		// --- 1. the grid ----------------------------------------------------
-		box = gridStep(counter + list[n]);
+		box = gridPanel(counter + list[n]);
 		run("Select None");
 		makeRectangle(box[0], box[1], box[2], box[3]);
 		run("Crop");
@@ -350,7 +350,7 @@ for(n = 0; n < list.length; n++){
 		// takes one drag and is a direct measurement.
 		if(sizeByEye){
 			sizeByEye = false;                 // first plate only
-			minSize = askColonySize(minSize);
+			minSize = colonyPanel(minSize);
 			coiPrefSet("grid.minsize", minSize);
 		}
 
@@ -368,9 +368,14 @@ for(n = 0; n < list.length; n++){
 		if(lowCut < 0) setAutoThreshold("Default dark");
 		else           setThreshold(lowCut, highCut);
 		run("Threshold...");
-		showStatus("GRIDIRON " + counter + "set the threshold so colonies are red, then OK");
-		waitForUser("GRIDIRON  " + counter + list[n],
-		            "Set the threshold so the colonies are picked out,\nthen press OK.");
+		coiPanelOpen("GRIDIRON", 3, 5, "Set the threshold",
+		    counter + list[n] + "\n \n" +
+		    "In the Threshold window, move the sliders until the\n" +
+		    "colonies are picked out in red and the agar is not.\n \n" +
+		    "Faint colonies need the lower slider pulled down;\n" +
+		    "if the agar starts to fill in, you have gone too far.\n \n" +
+		    "The setting carries to the next plate.");
+		Dialog.show();
 		getThreshold(lowCut, highCut);
 		if(lowCut < 0) exit("No threshold was set.");
 		setThreshold(lowCut, highCut);
@@ -499,16 +504,16 @@ for(n = 0; n < list.length; n++){
 			run("Select None");
 			setTool("multipoint");
 			roiManager("Show All with labels");
-			showStatus("GRIDIRON " + counter + "correct the selection, then OK");
-			waitForUser("GRIDIRON  " + counter + list[n],
+			coiPanelOpen("GRIDIRON", 4, 5, "Correct it by hand",
+			    counter + list[n] + "\n" +
 			    "Counted " + total + " over " + (cells - nRefused) +
-			    " countable wells of " + cells + ".\n" +
-			    "Correct it if you need to:\n \n" +
-			    "  REMOVE  - click an outline, or its row in the ROI Manager,\n" +
-			    "            and press Delete there\n" +
-			    "  ADD     - with the multi-point tool, click each colony that\n" +
-			    "            was missed\n \n" +
-			    "Then press OK.");
+			    " countable wells of " + cells + ".\n \n" +
+			    "REMOVE   click an outline, or its row in the ROI\n" +
+			    "         Manager, and press Delete there\n" +
+			    "ADD      with the multi-point tool, click each\n" +
+			    "         colony that was missed\n \n" +
+			    "The wells are judged again when you press OK.");
+			Dialog.show();
 
 			// Points left on the image become colonies, drawn at the size the
 			// counter believes a colony to be so the receipt reads sensibly.
@@ -595,18 +600,16 @@ for(n = 0; n < list.length; n++){
 		// Non-blocking, so the image window stays usable while this is open -
 		// you can select it, zoom, and scroll the overlay before deciding.
 		thinnest = thinnestWell(cellScale, cellCounts, cellNA);
-		showStatus("GRIDIRON " + counter + "inspect the overlay, zoom as needed");
-		Dialog.createNonBlocking("GRIDIRON  " + counter + list[n]);
-		Dialog.addMessage("Counted " + total + " colonies over " +
-		                  (cells - nRefused) + " countable wells of " + cells +
-		                  ", from " + nResults + " particles.\n" +
-		                  "Automatic total was " + autoTotal + "; hand corrections " +
-		                  manualDelta + ".\n" +
-		                  "Plate scale set by " + COI_SCALE_N + " round particle(s), " +
-		                  "mean area " + d2s(COI_SCALE_MEAN, 0) + ".\n" +
-		                  nRefused + " well(s) refused as too full to count (N/A, orange); " +
-		                  nOutside + " particle(s) ignored as outside any well (magenta).\n" +
-		                  thinnest);
+		coiPanelOpen("GRIDIRON", 5, 5, "Check it, then choose",
+		    counter + list[n] + "\n" +
+		    "Counted " + total + " over " + (cells - nRefused) +
+		    " countable wells of " + cells + ",\n" +
+		    "from " + nResults + " particles. Automatic total " + autoTotal +
+		    ", hand " + manualDelta + ".\n \n" +
+		    "Scale: " + COI_SCALE_N + " round colony(s), median area " +
+		    d2s(COI_SCALE_MEAN, 0) + ".\n" +
+		    nRefused + " well(s) N/A; " + nOutside + " particle(s) outside a well.\n" +
+		    thinnest);
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
 		Dialog.show();
@@ -649,24 +652,14 @@ showStatus("GRIDIRON done - " + plates + " plate(s), " + grand + " colonies. Res
 
 // ------------------------------------------------------------------ steps --
 
-function gridStep(label){
-	// Place the rectangle that bounds the WHOLE grid, with the wells previewed
-	// inside it. SPACE commits.
+function gridPanel(label){
+	// Step 1. The grid is previewed inside the rectangle; adjust it with the
+	// panel still on screen, and tick "redraw" to see the preview move.
 	//
-	// A key-polled loop rather than waitForUser, because the grid has to be
-	// redrawn as the box is resized and a modal dialog gives no chance to do
-	// that. The rest of Gridiron uses waitForUser, where nothing needs
-	// redrawing and the ROI manager has to stay usable.
-	//
-	// Two rules this loop keeps, which v2 broke: the key is tested OUTSIDE any
-	// selectionType() guard, so clicking the selection away cannot trap the
-	// operator with no way to continue; and the grid is drawn on the mouse
-	// RELEASE and nowhere else, so it never appears under the cursor half way
-	// through sizing the box.
-	// The whole image by default: Croptactular has already straightened and
-	// cropped each plate, so the frame IS the grid and there is nothing to trim.
-	// SPACE alone accepts it. A box adjusted on one image carries to the next,
-	// clamped to the frame in case the images are not all the same size.
+	// The preview cannot follow the drag live, because the macro is paused
+	// while the panel is up - that is the trade for having the instructions
+	// stay on screen. The redraw tick is the explicit version of what the old
+	// mouse-release polling did implicitly.
 	getDimensions(iw, ih, ich, isl, ifr);
 	if(seedW <= 0){
 		makeRectangle(0, 0, iw, ih);
@@ -676,46 +669,31 @@ function gridStep(label){
 		makeRectangle(bx, by, minOf(seedW, iw - bx), minOf(seedH, ih - by));
 	}
 	setTool("rectangle");
-	Overlay.remove;
-	coiDrawGrid(rows, cols, gap, border, "cyan");
 
-	status = "GRIDIRON " + label + ": box the whole grid, SPACE to accept";
-	showStatus(status);
-
-	wasDown = false;
-	tick    = 0;
-	done    = false;
-	while(!done){
-		tick = tick + 1;
-		if(tick % 10 == 0) showStatus(status);     // ImageJ overwrites the bar
-
-		if(isKeyDown("space")){
-			if(selectionType() == 0){
-				getSelectionBounds(bx, by, bw, bh);
-				if(bw >= MIN_BOX && bh >= MIN_BOX){
-					coiAwaitKeyRelease("space");
-					done = true;
-				} else {
-					showStatus("That box is too small - draw one round the whole grid");
-					coiAwaitKeyRelease("space");
-				}
-			} else {
-				showStatus("Draw a rectangle round the grid before pressing SPACE");
-				coiAwaitKeyRelease("space");
-			}
-		} else {
-			getCursorLoc(cx, cy, cz, modifiers);
-			isDown = (modifiers == 16) || (modifiers == 32) || (modifiers == 48);
-			if(wasDown && !isDown && selectionType() == 0){
-				getSelectionBounds(bx, by, bw, bh);
-				if((bw * bh) != 0){
-					Overlay.remove;
-					coiDrawGrid(rows, cols, gap, border, "cyan");
-				}
-			}
-			wasDown = isDown;
+	again = true;
+	while(again){
+		if(selectionType() == 0){
+			Overlay.remove;
+			coiDrawGrid(rows, cols, gap, border, "cyan");
 		}
-		wait(20);
+		note = " ";
+		if(selectionType() != 0) note = "Draw a rectangle round the array first.";
+
+		coiPanelOpen("GRIDIRON", 1, 5, "Put the grid on the array",
+		    label + "\n \n" +
+		    "Drag the rectangle so it covers the whole array.\n" +
+		    "The wells are drawn inside it as a preview.\n \n" +
+		    "OK or Enter accepts it.\n" + note);
+		Dialog.addCheckbox("Redraw the preview and keep adjusting", false);
+		Dialog.show();
+		again = Dialog.getCheckbox();
+
+		if(selectionType() != 0){
+			again = true;                       // nothing to accept yet
+		} else {
+			getSelectionBounds(bx, by, bw, bh);
+			if(bw < MIN_BOX || bh < MIN_BOX) again = true;
+		}
 	}
 
 	getSelectionBounds(fx, fy, fw, fh);
@@ -723,43 +701,34 @@ function gridStep(label){
 	return newArray(fx, fy, fw, fh);
 }
 
-function askColonySize(current){
-	// Drag an oval over the smallest thing that counts as a colony; its area
-	// becomes the minimum. SPACE accepts, and accepting without a selection
-	// keeps whatever was typed in the dialog.
-	//
-	// A polled loop rather than waitForUser so the status line can keep saying
-	// what the current selection measures while it is being adjusted.
+function colonyPanel(current){
+	// Step 2, once per batch. Drag an oval over the smallest colony; its area
+	// becomes the minimum. OK with nothing selected keeps the current value.
 	run("Select None");
 	setTool("oval");
-	status = "GRIDIRON: drag an oval over the SMALLEST colony, then SPACE" +
-	         "  (SPACE alone keeps " + current + " px)";
-	showStatus(status);
-
-	tick = 0;
 	area = current;
-	while(true){
-		tick = tick + 1;
+
+	again = true;
+	while(again){
+		coiPanelOpen("GRIDIRON", 2, 5, "Define the smallest colony",
+		    "Drag an oval over the SMALLEST thing you would\n" +
+		    "call a colony on this plate.\n \n" +
+		    "Everything below it is debris: not counted, and\n" +
+		    "not allowed to set the colony scale.\n \n" +
+		    "Currently " + d2s(area, 0) + " px. Set once for the whole batch.");
+		Dialog.addCheckbox("Measure again", false);
+		Dialog.show();
+		again = Dialog.getCheckbox();
+
 		if(selectionType() == 0 || selectionType() == 1){
 			getStatistics(picked);
-			if(picked > 0){
-				area = picked;
-				if(tick % 5 == 0)
-					showStatus("GRIDIRON: that colony is " + d2s(area, 0) +
-					           " px - SPACE to accept");
-			}
-		} else if(tick % 10 == 0){
-			showStatus(status);
+			if(picked > 0) area = picked;
 		}
-		if(isKeyDown("space")){
-			coiAwaitKeyRelease("space");
-			run("Select None");
-			if(area < 1) area = current;
-			showStatus("GRIDIRON: smallest colony set to " + d2s(area, 0) + " px");
-			return area;
-		}
-		wait(20);
 	}
+
+	run("Select None");
+	if(area < 1) area = current;
+	return area;
 }
 
 function gridironWatershed(){
@@ -795,8 +764,12 @@ function gridironPuddle(){
 	run("Gaussian Blur...", "sigma=5");
 	run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=50");
 	run("Threshold...");
-	waitForUser("GRIDIRON", "Puddle: set the second threshold on the\n" +
-	                        "reinflated blobs, then press OK.");
+	coiPanelOpen("GRIDIRON", 3, 5, "Set the second threshold",
+	    "Puddle method.\n \n" +
+	    "The speckle has been eroded away and what survived\n" +
+	    "reinflated. Set the threshold on those blobs.\n \n" +
+	    "Touching colonies read as one blob here, by design.");
+	Dialog.show();
 	getThreshold(puddleLow, puddleHigh);
 	setThreshold(puddleLow, puddleHigh);
 	run("Convert to Mask");

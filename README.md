@@ -81,10 +81,26 @@ defaults after a relaunch — batch entire folder, min size 25, Open iterations 
 For plates where the colonies are arrayed in a grid of wells or spots. It
 reports a number **per well**, not per plate.
 
-Per plate: put the rectangle round the whole grid — the wells preview inside it
-as you size the box — **SPACE**; set the threshold, **OK**; correct by hand,
-**OK**; then Continue, Redo, or Save and exit. The image is cropped to the
-rectangle, so the grid is the whole frame before anything is measured.
+Gridiron runs from **one control panel** that steps through the job, in a fixed
+position and at a fixed size, carrying the instructions for the step you are
+on. **OK or Enter** advances it. The panel is non-blocking, so the image, the
+Threshold window and the ROI Manager all stay usable while it is up.
+
+```
+1  put the grid on the array      tick "redraw" to move the preview
+2  define the smallest colony     drag an oval; once per batch
+3  set the threshold              carries to the next plate
+4  correct it by hand             optional
+5  check it, then choose          continue / redo / save and exit
+```
+
+The image is cropped to the rectangle, so the grid is the whole frame before
+anything is measured.
+
+IJ1 cannot change a dialog once it is on screen, so the panel is re-created at
+each step rather than updated — which is why every step pads its instructions
+to the same number of lines. A dialog's OK answers to Enter natively, which is
+what the older SPACE-key steps could never do.
 
 The rectangle defaults to the **whole image**, since Croptactular has already
 straightened and cropped each plate — SPACE alone accepts it. A box you adjust

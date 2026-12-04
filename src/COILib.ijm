@@ -480,6 +480,67 @@ function coiWellLabel(row, col){
 }
 
 
+// ------------------------------------------------------------- the panel --
+// One control panel that steps through the job, rather than a different dialog
+// at each stage.
+//
+// IJ1 cannot MUTATE a dialog once it is shown - there is no API for it - so
+// "one panel that updates" is built by re-creating it at a FIXED screen
+// position with a FIXED height. The operator sees one panel whose contents
+// change; mechanically it is a sequence of dialogs that land on top of one
+// another.
+//
+// Dialog.createNonBlocking leaves the image windows usable while the panel is
+// up, so the rectangle, the threshold and the ROI manager can all be worked on
+// with the instructions still on screen. And a dialog's OK answers to ENTER
+// natively - the thing isKeyDown() could never do, which is why the older
+// steps had to use SPACE.
+
+var COI_PANEL_X = -1;
+var COI_PANEL_Y = -1;
+
+function coiPanelLines(){
+	// Every panel is padded to this many instruction lines, so the box does
+	// not resize from step to step.
+	return 8;
+}
+
+function coiPanelPad(text){
+	lines = coiPanelLines();
+	n = 1;
+	for(i = 0; i < lengthOf(text); i++){
+		if(substring(text, i, i + 1) == "\n") n++;
+	}
+	out = text;
+	while(n < lines){ out = out + "\n "; n++; }
+	return out;
+}
+
+function coiLogoTail(){
+	// Built with fromCharCode rather than a literal: a degree sign typed into
+	// the source is a non-ASCII byte that has to survive every editor and
+	// encoding between here and someone else's Fiji.
+	deg = fromCharCode(176);
+	return "><(((" + deg + ">        <" + deg + ")))><";
+}
+
+function coiPanelOpen(tool, stepNo, stepCount, stepName, instructions){
+	// Opens the panel and leaves it open for the caller to add its own fields
+	// before calling Dialog.show().
+	if(COI_PANEL_X < 0){
+		COI_PANEL_X = round(screenWidth * 0.62);
+		COI_PANEL_Y = round(screenHeight * 0.14);
+	}
+	Dialog.createNonBlocking(tool);
+	Dialog.setLocation(COI_PANEL_X, COI_PANEL_Y);
+	Dialog.addMessage("COUNT ON-IT", 20, "#0F6E56");
+	Dialog.addMessage(coiLogoTail(), 12, "#5DCAA5");
+	Dialog.addMessage(tool + "   -   step " + stepNo + " of " + stepCount, 13, "#5F5E5A");
+	Dialog.addMessage(stepName, 14, "#0C447C");
+	Dialog.addMessage(coiPanelPad(instructions), 12);
+}
+
+
 // -------------------------------------------------- interaction primitives --
 // The step loops poll for SPACE to commit and SHIFT to add a note. Enter cannot
 // be used: IJ1's isKeyDown() accepts only alt/shift/space/control and raises

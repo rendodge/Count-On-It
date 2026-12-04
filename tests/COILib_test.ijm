@@ -182,6 +182,19 @@ getDimensions(w, h, c, s, fr);
 check("portrait rotated to landscape", "" + w + "x" + h, "400x200");
 close();
 
+// -- rebuilding the total from ROI labels -------------------------------------
+// After the operator deletes or adds outlines by hand, the plate total is
+// rebuilt from the labels rather than from the original counts array, which no
+// longer lines up with the ROI manager.
+check("plus is one colony", coiCountFromLabel("+"), 1);
+check("clump of three", coiCountFromLabel("(+3)"), 3);
+check("clump of twelve", coiCountFromLabel("(+12)"), 12);
+check("rejected is none", coiCountFromLabel("-"), 0);
+check("rim reflection is none", coiCountFromLabel("~"), 0);
+check("unnamed is none", coiCountFromLabel("0042-0123"), 0);
+check("empty is none", coiCountFromLabel(""), 0);
+check("malformed clump is none", coiCountFromLabel("(+abc)"), 0);
+
 // -- the two rules v2 applied invisibly ---------------------------------------
 ones = newArray(1, 1, 1);
 

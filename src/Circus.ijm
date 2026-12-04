@@ -27,6 +27,7 @@
 //@@COILIB@@
 
 LONG_EDGE  = 3000;   // px; Circus worked at 3000, Croptactular at 4000
+CROP_TO    = 1.1;    // crop to this multiple of the plate circle
 BAND       = 200;    // px of black band under the receipt image
 
 // --------------------------------------------------------------- parameters --
@@ -90,6 +91,8 @@ Dialog.create("CIRCUS " + coiVersion());
 	                 coiRecall("circus.method", "watershed"));
 	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
 	                 coiRecall("circus.channel", "grays"));
+	Dialog.addCheckbox("Pause on each plate to correct the selection by hand",
+	                   coiRecallNum("circus.manual", 1));
 	Dialog.addNumber("Plate diameter (mm):", coiRecallNum("circus.plate", 88));
 	Dialog.addString("Receipt suffix:", coiRecall("circus.suffix", "-COI-Receipt"), 16);
 Dialog.show();
@@ -112,6 +115,7 @@ rimElong   = Dialog.getNumber();
 rimTol     = Dialog.getNumber();
 method     = Dialog.getChoice();
 channel    = Dialog.getChoice();
+allowManual = Dialog.getCheckbox();
 plateMM    = Dialog.getNumber();
 suffix     = Dialog.getString();
 
@@ -129,6 +133,7 @@ coiPrefSet("circus.rimelong", rimElong);
 coiPrefSet("circus.rimtol", rimTol);
 coiPrefSet("circus.method", method);
 coiPrefSet("circus.channel", channel);
+coiPrefSet("circus.manual", allowManual);
 coiPrefSet("circus.plate", plateMM);
 coiPrefSet("circus.suffix", suffix);
 
@@ -180,7 +185,7 @@ csv = coiUniquePath(outDir, "Circus-counts_" + coiFileStamp(), ".csv");
 coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
                  "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
                  "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"
-                 + "clump_mode,drop_small,scale_particles,scale_min_area,scale_mean_area,"
+                 + "auto_colonies,manual_added,clump_mode,drop_small,scale_particles,scale_min_area,scale_mean_area,"
                  + "scale_max_area,largest_clump,rim_streaks,notes");
 
 
@@ -188,7 +193,8 @@ coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
 
 run("Colors...", "selection=yellow");
 
-plateX = -1; plateY = -1; plateW = -1; plateH = -1;   // carried between images
+seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // circle as drawn, carried on
+plateX = -1; plateY = -1; plateW = -1; plateH = -1;   // the same circle after the crop
 lowCut = -1; highCut = -1;
 notes  = "";
 grand  = 0;
@@ -215,11 +221,13 @@ for(n = 0; n < list.length; n++){
 		notes = "";
 
 		// --- 1. the plate ---------------------------------------------------
-		if(plateW <= 0){
+		if(seedW <= 0){
 			getDimensions(iw, ih, ich, isl, ifr);
 			makeOval((iw / 2) - 0.45 * ih, 0.05 * ih, 0.9 * ih, 0.9 * ih);
 		} else {
-			makeOval(plateX, plateY, plateW, plateH);
+			// The circle as it was DRAWN on the previous image. The cropped
+			// coordinates would be meaningless here - this image is uncropped.
+			makeOval(seedX, seedY, seedW, seedH);
 		}
 		setTool("oval");
 		showStatus("CIRCUS " + counter + "put the circle on the plate, then OK");
@@ -227,7 +235,25 @@ for(n = 0; n < list.length; n++){
 		            "Adjust the circle so it sits on the plate,\nthen press OK.");
 		if(selectionType() != 1 && selectionType() != 0)
 			exit("A circular selection is needed to mark the plate.");
-		getSelectionBounds(plateX, plateY, plateW, plateH);
+		getSelectionBounds(seedX, seedY, seedW, seedH);
+
+		// Crop to a margin around the plate, so the bench, the plate holder and
+		// the labels are gone before anything is measured. Clamped to the image,
+		// and the plate circle is shifted into the cropped frame afterwards.
+		getDimensions(iw, ih, ich, isl, ifr);
+		boxW  = seedW * CROP_TO;
+		boxH  = seedH * CROP_TO;
+		cropX = maxOf(0, round(seedX + seedW / 2 - boxW / 2));
+		cropY = maxOf(0, round(seedY + seedH / 2 - boxH / 2));
+		cropW = minOf(iw - cropX, round(boxW));
+		cropH = minOf(ih - cropY, round(boxH));
+		run("Select None");
+		makeRectangle(cropX, cropY, cropW, cropH);
+		run("Crop");
+		run("Select None");
+
+		plateX = seedX - cropX;  plateY = seedY - cropY;
+		plateW = seedW;          plateH = seedH;
 
 		// A clean copy to compose the receipt against.
 		run("Select None");
@@ -308,14 +334,58 @@ for(n = 0; n < list.length; n++){
 			coiMarkColonies(counts, streaks);
 		}
 
-		// --- 6. the receipt ----------------------------------------------------
+		// --- 6. compose the overlay --------------------------------------------
 		selectWindow(title);
-		if(total > 0) roiManager("Show All");
+		roiManager("Show All with labels");
 		run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
 		makeOval(plateX, plateY, plateW, plateH);
 		run("Overlay Options...", "stroke=black width=3 fill=none");
 		Overlay.addSelection;
 		run("Set Scale...", "distance=" + plateW + " known=" + plateMM + " unit=mm");
+
+		// --- 6b. corrections by hand -------------------------------------------
+		// The counter gets the easy cases right and the hard ones wrong, and
+		// only the operator can tell which is which. Deletions and additions are
+		// made on the ROI manager, then the total is rebuilt from the labels -
+		// the counts array no longer lines up once outlines have been removed.
+		autoTotal = total;
+		manualAdded = 0;
+		if(allowManual){
+			run("Select None");
+			setTool("multipoint");
+			roiManager("Show All with labels");
+			showStatus("CIRCUS " + counter + "correct the selection, then OK");
+			waitForUser("CIRCUS  " + counter + list[n],
+			    "Counted " + total + ". Correct it if you need to:\n \n" +
+			    "  REMOVE  - click an outline, or its row in the ROI Manager,\n" +
+			    "            and press Delete there\n" +
+			    "  ADD     - with the multi-point tool, click each colony that\n" +
+			    "            was missed\n \n" +
+			    "Then press OK.");
+
+			// Points left on the image become colonies, drawn at the size the
+			// counter believes a colony to be so the receipt reads sensibly.
+			if(selectionType() == 10){
+				getSelectionCoordinates(addX, addY);
+				manualAdded = addX.length;
+				spot = 12;
+				if(COI_SCALE_MEAN > 0) spot = sqrt(COI_SCALE_MEAN / PI);
+				for(a = 0; a < addX.length; a++){
+					makeOval(addX[a] - spot, addY[a] - spot, 2 * spot, 2 * spot);
+					roiManager("add");
+					roiManager("Select", roiManager("count") - 1);
+					roiManager("Rename", "+");
+					roiManager("Set Color", "green");
+				}
+				run("Select None");
+			}
+			total = coiSumRoiLabels();
+			roiManager("Show All with labels");
+		}
+
+		// --- 6c. the band, applied last ----------------------------------------
+		// After the corrections, so the printed number is the final one, and so
+		// the canvas is not resized underneath the ROIs while they are edited.
 		coiStampReceipt(list[n], "Colonies counted = " + total, BAND);
 
 		// --- 7. accept, redo, or stop ------------------------------------------
@@ -332,6 +402,7 @@ for(n = 0; n < list.length; n++){
 		showStatus("CIRCUS " + counter + "inspect the overlay, zoom as needed");
 		Dialog.createNonBlocking("CIRCUS  " + counter + list[n]);
 		Dialog.addMessage("Counted " + total + " colonies from " + nResults + " particles.\n" +
+		                  "Automatic count was " + autoTotal + "; " + manualAdded + " added by hand.\n" +
 		                  nStreaks + " discarded as reflections off the rim (magenta).\n" +
 		                  "Scale set by " + COI_SCALE_N + " round particle(s): area " +
 		                  d2s(COI_SCALE_MIN, 0) + " / " + d2s(COI_SCALE_MEAN, 0) + " / " +
@@ -356,7 +427,7 @@ for(n = 0; n < list.length; n++){
 		      coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 		      minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
 		      maxAspect + "," + meanCirc + "," + openIters + "," +
-		      coiCsvEscape(clumpMode) + "," + dropSmall + "," +
+		      autoTotal + "," + manualAdded + "," + coiCsvEscape(clumpMode) + "," + dropSmall + "," +
 		      COI_SCALE_N + "," + d2s(COI_SCALE_MIN, 1) + "," + d2s(COI_SCALE_MEAN, 1) + "," +
 		      d2s(COI_SCALE_MAX, 1) + "," + biggest + "," + nStreaks + "," +
 		      coiCsvEscape(notes);

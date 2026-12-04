@@ -607,6 +607,32 @@ function coiMarkColonies(counts, streaks){
 	}
 }
 
+function coiCountFromLabel(name){
+	// The ROI labels coiMarkColonies writes are the record of what the counter
+	// decided, so after the operator has deleted or added outlines by hand the
+	// total can be rebuilt from them. "+" is one colony, "(+n)" is a clump of
+	// n, and anything else - "-" rejected, "~" a rim reflection - is none.
+	if(name == "+") return 1;
+	if(startsWith(name, "(+") && endsWith(name, ")")){
+		v = parseInt(substring(name, 2, lengthOf(name) - 1));
+		if(isNaN(v)) return 0;
+		return v;
+	}
+	return 0;
+}
+
+function coiSumRoiLabels(){
+	// Rebuild the plate total from whatever is in the ROI manager now.
+	total = 0;
+	for(i = 0; i < roiManager("count"); i++){
+		roiManager("Select", i);
+		nm = selectionName;
+		total += coiCountFromLabel(nm);
+	}
+	run("Select None");
+	return total;
+}
+
 function coiStampReceipt(label, headline, bandHeight){
 	// Add a black band under the image and write the count and provenance into
 	// it, so the saved JPEG says what it is without reference to a spreadsheet.

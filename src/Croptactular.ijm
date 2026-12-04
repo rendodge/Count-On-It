@@ -29,6 +29,8 @@ MIN_LINE  = 20;    // px; shorter than this is a slip of the mouse, not a line
 
 // --------------------------------------------------------------- parameters --
 
+coiRequireIJ(1.53);
+
 Dialog.create("CROPTACULAR " + coiVersion());
 	Dialog.addMessage("Batch straighten and crop, for Circus and Gridiron.");
 	Dialog.addMessage("Per image:  draw a line along a straight edge, SPACE,\n" +

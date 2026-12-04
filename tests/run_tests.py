@@ -17,8 +17,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-FIJI = Path("/Applications/Fiji.app/Contents/MacOS/ImageJ-macosx")
 MARKER = "//@@COILIB@@"
+
+sys.path.insert(0, str(ROOT))
+from build import find_fiji, fiji_launcher   # noqa: E402  (shared, not duplicated)
 
 # Fiji's own stack traces and JRE chatter drown the test output.
 NOISE = re.compile(r"^\s+at |Unable to locate a Java Runtime|java\.com|^\s*$")
@@ -30,17 +32,22 @@ def main():
     if MARKER not in test:
         sys.exit(f"no {MARKER} in the test file")
 
-    if not FIJI.exists():
-        sys.exit(f"Fiji not found at {FIJI}")
+    app = find_fiji()
+    launcher = fiji_launcher(app) if app else None
+    if launcher is None:
+        sys.exit("Could not find Fiji. Set COI_FIJI to the path of Fiji.app.")
 
     with tempfile.TemporaryDirectory() as tmp:
         macro = Path(tmp) / "run.ijm"
         macro.write_text(
-            test.replace(MARKER, lib, 1) + '\neval("script","java.lang.System.exit(0);");\n',
+            # eval("script") needs a JavaScript engine; run("Quit") is the
+            # fallback for a Fiji that has none.
+            test.replace(MARKER, lib, 1)
+            + '\neval("script","java.lang.System.exit(0);");\nrun("Quit");\n',
             encoding="utf-8",
         )
         proc = subprocess.run(
-            [str(FIJI), "--headless", "--console", "-macro", str(macro)],
+            [str(launcher), "--headless", "--console", "-macro", str(macro)],
             capture_output=True, text=True, timeout=600,
         )
 

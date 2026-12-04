@@ -78,39 +78,89 @@ function coiPrefSet(key, value){
 // relaunch should start from the built-in defaults rather than from whatever
 // was tried last week.
 //
-// ij.Prefs cannot tell the difference: it is written to disk and survives a
-// restart, which is the whole point of it. The JVM's own start time can - it
-// is fixed for as long as Fiji is running and different every launch. So the
-// last start time seen is kept in Prefs, and a value that does not match means
-// this is a new launch.
+// ij.Prefs cannot tell the difference: surviving a restart is the point of it.
+// A JVM system property can - it is set in memory and dies with the process.
+// An unset property reads back as "0" through call(), so the first run after a
+// launch sees no marker and every later run sees one.
+//
+// This used to read the JVM's start time through eval("script", ...), which
+// needs a JavaScript engine. Fiji ships one, but plain ImageJ need not, and a
+// future Fiji on a newer Java may not either. call() is part of the macro
+// language itself and has no such dependency.
 
 var COI_FRESH = -1;        // -1 not yet determined, 1 new launch, 0 same one
 
 function coiFreshLaunch(){
 	if(COI_FRESH >= 0) return COI_FRESH;
-
-	started = "" + eval("script",
-		"java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime();");
-
-	// If that could not be read, keep the remembered settings rather than
-	// resetting someone's dialog on every run.
-	if(parseFloat(started) <= 0 || isNaN(parseFloat(started))){
-		COI_FRESH = 0;
-		return COI_FRESH;
-	}
-
-	// Assigned first on purpose: an expression that STARTS with a call to a
-	// string-returning user function is parsed numerically by IJ1 and fails
-	// with "Numeric return value expected". build.py refuses this pattern.
-	seen = coiPrefGet("jvm", "");
-	if(seen == started){
+	seen = call("java.lang.System.getProperty", "countonit.session");
+	if(seen == "ready"){
 		COI_FRESH = 0;
 	} else {
 		COI_FRESH = 1;
-		coiPrefSet("jvm", started);
+		ignored = call("java.lang.System.setProperty", "countonit.session", "ready");
 	}
 	return COI_FRESH;
 }
+
+
+// ----------------------------------------------------- which ImageJ is this --
+
+function coiIJVersion(){
+	// getVersion() is "1.54p" on plain ImageJ but "2.16.0/1.54p" on Fiji, where
+	// the first number is Fiji's own. The ImageJ version is the part after the
+	// slash. Returns NaN if it cannot be read, and callers carry on.
+	v = getVersion();
+	at = lastIndexOf(v, "/");
+	if(at >= 0) v = substring(v, at + 1);
+	digits = "";
+	for(i = 0; i < lengthOf(v); i++){
+		c = substring(v, i, i + 1);
+		if(indexOf("0123456789.", c) >= 0) digits = digits + c;
+		else i = lengthOf(v);                   // stop at the first letter
+	}
+	return parseFloat(digits);
+}
+
+function coiRequireIJ(minimum){
+	// The suite uses String.trim, String.join and Dialog.addDirectory, none of
+	// which exist in older ImageJ. Say so plainly rather than failing later
+	// with "Unrecognized String function".
+	have = coiIJVersion();
+	if(isNaN(have)) return;                     // cannot tell: let it run
+	if(have < minimum){
+		exit("COUNT ON-IT " + coiVersion() + " needs ImageJ " + minimum + " or newer.\n \n" +
+		     "This is " + getVersion() + ".\n" +
+		     "Use Help > Update ImageJ... and choose a newer version.");
+	}
+}
+
+
+// ------------------------------------------------------------ array filters --
+
+function coiKeepWhereZero(values, flags){
+	// The entries of `values` whose matching flag is 0. Used to drop the rim
+	// reflections before counting, so they cannot set the colony scale.
+	keep = 0;
+	for(i = 0; i < flags.length; i++) if(flags[i] == 0) keep++;
+	out = newArray(keep);
+	j = 0;
+	for(i = 0; i < flags.length; i++){
+		if(flags[i] == 0){ out[j] = values[i]; j++; }
+	}
+	return out;
+}
+
+function coiScatterWhereZero(kept, flags){
+	// The inverse: put per-particle results back where they came from, so they
+	// line up with the ROI manager again. Flagged positions stay 0.
+	out = newArray(flags.length);
+	j = 0;
+	for(i = 0; i < flags.length; i++){
+		if(flags[i] == 0){ out[i] = kept[j]; j++; }
+	}
+	return out;
+}
+
 
 function coiRecall(key, dflt){
 	// The remembered value while Fiji stays open; the built-in default after a

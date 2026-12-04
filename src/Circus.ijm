@@ -32,6 +32,8 @@ BAND       = 200;    // px of black band under the receipt image
 
 // --------------------------------------------------------------- parameters --
 
+coiRequireIJ(1.53);
+
 Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addMessage("Counts colonies on circular plates.");
 	Dialog.addMessage("Set the parameters once; they are applied to every image\n" +
@@ -304,25 +306,13 @@ for(n = 0; n < list.length; n++){
 				                            aspects, coiResultsColumn("Angle"),
 				                            plateX + plateW / 2, plateY + plateH / 2,
 				                            plateW / 2, 0.8, rimElong, rimTol);
-				keep = 0;
-				for(k = 0; k < streaks.length; k++) if(streaks[k] == 0) keep++;
-				kAreas = newArray(keep); kCircs = newArray(keep); kAspects = newArray(keep);
-				j = 0;
-				for(k = 0; k < streaks.length; k++){
-					if(streaks[k] == 0){
-						kAreas[j] = areas[k]; kCircs[j] = circs[k]; kAspects[j] = aspects[k];
-						j++;
-					}
-				}
-				kept = coiCountColonies(kAreas, kCircs, kAspects, meanCirc, maxAspect,
-				                        clumpMode, dropSmall);
-				// Put the kept counts back where they came from, so the overlay
-				// labels line up with the ROI manager.
-				counts = newArray(streaks.length);
-				j = 0;
-				for(k = 0; k < streaks.length; k++){
-					if(streaks[k] == 0){ counts[k] = kept[j]; j++; }
-				}
+				kept = coiCountColonies(coiKeepWhereZero(areas, streaks),
+				                        coiKeepWhereZero(circs, streaks),
+				                        coiKeepWhereZero(aspects, streaks),
+				                        meanCirc, maxAspect, clumpMode, dropSmall);
+				// Back into their original positions, so the labels line up
+				// with the ROI manager.
+				counts = coiScatterWhereZero(kept, streaks);
 			} else {
 				counts = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect,
 				                          clumpMode, dropSmall);
@@ -469,6 +459,7 @@ function circusWatershed(){
 }
 
 function circusPuddle(){
+	setOption("BlackBackground", false);   // as in the watershed path
 	// Erode away the speckle, reinflate what survives, and threshold again, so
 	// touching colonies read as one blob rather than being split.
 	run("Convert to Mask");

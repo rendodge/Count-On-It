@@ -26,10 +26,54 @@ import shutil
 import sys
 from pathlib import Path
 
+import os
+import platform
+
+
+def find_fiji() -> Path | None:
+    """Where Fiji lives on this machine.
+
+    Checked in order: the COI_FIJI environment variable, then the usual place
+    for this operating system. Nothing here is specific to the machine the
+    suite was written on - set COI_FIJI if yours is somewhere else.
+    """
+    env = os.environ.get("COI_FIJI")
+    if env:
+        return Path(env)
+
+    system = platform.system()
+    candidates = []
+    if system == "Darwin":
+        candidates = [Path("/Applications/Fiji.app"), Path.home() / "Fiji.app",
+                      Path("/Applications/Fiji/Fiji.app")]
+    elif system == "Windows":
+        candidates = [Path("C:/Fiji.app"), Path("C:/Program Files/Fiji.app"),
+                      Path.home() / "Fiji.app"]
+    else:
+        candidates = [Path.home() / "Fiji.app", Path("/opt/Fiji.app"),
+                      Path("/usr/local/Fiji.app")]
+    for c in candidates:
+        if c.is_dir():
+            return c
+    return None
+
+
+def fiji_launcher(app: Path) -> Path | None:
+    """The launcher inside a Fiji installation, whatever it is called here."""
+    names = [
+        "Contents/MacOS/ImageJ-macosx", "Contents/MacOS/fiji-macos",
+        "ImageJ-linux64", "fiji-linux-x64", "ImageJ-win64.exe", "fiji-windows-x64.exe",
+    ]
+    for n in names:
+        p = app / n
+        if p.exists():
+            return p
+    return None
+
+
 HERE = Path(__file__).resolve().parent
 SRC = HERE / "src"
 DIST = HERE / "dist"
-FIJI = Path("/Applications/Fiji.app/plugins/Count-On-It")
 
 LIB = "COILib.ijm"
 MARKER = "//@@COILIB@@"
@@ -319,7 +363,9 @@ def brace_depth(text: str) -> int:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--install", action="store_true",
-                    help=f"also copy the built tools into {FIJI}")
+                    help="also copy the built tools into Fiji's plugins folder")
+    ap.add_argument("--fiji", type=Path, default=None,
+                    help="path to Fiji.app (otherwise COI_FIJI, then the usual places)")
     ap.add_argument("--lint-only", action="store_true",
                     help="check source, write nothing")
     args = ap.parse_args()
@@ -364,16 +410,20 @@ def main():
         print(f"  dist/{out.name}  ({len(text.splitlines())} lines)")
 
     if args.install:
-        if not FIJI.parent.exists():
-            sys.exit(f"Fiji plugins folder not found: {FIJI.parent}")
-        FIJI.mkdir(exist_ok=True)
+        app = args.fiji or find_fiji()
+        if app is None or not (app / "plugins").is_dir():
+            sys.exit(
+                "Could not find Fiji. Pass --fiji /path/to/Fiji.app, or set COI_FIJI."
+            )
+        target = app / "plugins" / "Count-On-It"
+        target.mkdir(parents=True, exist_ok=True)
         for tool in built:
             name = built_name(tool.stem)
-            shutil.copy2(DIST / name, FIJI / name)
-            print(f"  installed {FIJI / name}")
+            shutil.copy2(DIST / name, target / name)
+            print(f"  installed {target / name}")
         print("\nFiji must be restarted, or Help > Refresh Menus, to pick up changes.")
     else:
-        print(f"\nNot installed. Re-run with --install to copy into {FIJI}.")
+        print("\nNot installed. Re-run with --install to copy into Fiji's plugins folder.")
 
 
 if __name__ == "__main__":

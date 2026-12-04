@@ -75,6 +75,29 @@ check("fresh launch ignores remembered text", coiRecall("testkey2", "builtin"), 
 // session. Proven by reading it directly rather than through coiRecall.
 check("the remembered value is still there", coiPrefGetNum("testkey", 0), 999);
 
+// -- which ImageJ is this -----------------------------------------------------
+// getVersion() is "1.54p" on plain ImageJ and "2.16.0/1.54p" on Fiji, where
+// the leading number is Fiji's own - a naive parseFloat gets Fiji's version,
+// or NaN, and would gate on the wrong thing.
+v = coiIJVersion();
+runningOk = (v >= 1.5 && v < 3);
+check("ImageJ version parses to something sane", runningOk, 1);
+notFiji = (v < 2);
+check("version is not Fiji's own", notFiji, 1);
+
+// -- keeping and scattering by flag -------------------------------------------
+vals  = newArray(10, 20, 30, 40);
+flags = newArray(0, 1, 0, 1);          // 1 = a rim reflection, dropped
+kept  = coiKeepWhereZero(vals, flags);
+check("kept values", String.join(kept, ","), "10,30");
+back  = coiScatterWhereZero(newArray(7, 9), flags);
+check("scattered back into place", String.join(back, ","), "7,0,9,0");
+
+allFlagged = coiKeepWhereZero(vals, newArray(1, 1, 1, 1));
+check("everything flagged keeps nothing", allFlagged.length, 0);
+noneFlagged = coiKeepWhereZero(vals, newArray(0, 0, 0, 0));
+check("nothing flagged keeps everything", String.join(noneFlagged, ","), "10,20,30,40");
+
 // -- a fresh file per run -----------------------------------------------------
 stamp = coiFileStamp();
 check("file stamp length", lengthOf(stamp), 15);          // YYYYMMDD-HHMMSS

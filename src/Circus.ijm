@@ -84,7 +84,7 @@ Dialog.create("CIRCUS " + coiVersion());
 	// run, and a morphological Open deletes anything thinner than its
 	// structuring element. 0 disables it, which is what 2beta did.
 	Dialog.addNumber("Open iterations (removes thin reflections):",
-	                 coiRecallNum("circus.open", 2));
+	                 coiRecallNum("circus.open", 3));
 
 	// Reflections off the plate wall run ALONG the rim; a colony sitting on the
 	// rim does not point anywhere in particular. Elongated particles near the
@@ -92,10 +92,13 @@ Dialog.create("CIRCUS " + coiVersion());
 	// survive and rim streaks do not.
 	Dialog.addCheckbox("Discard streaks that follow the rim",
 	                   coiRecallNum("circus.rimreject", 1));
-	Dialog.addNumber("   streak must be this elongated:",
-	                 coiRecallNum("circus.rimelong", 2.0));
-	Dialog.addNumber("   within this many degrees of the rim:",
-	                 coiRecallNum("circus.rimtol", 25));
+	// LOWER rejects more: a lower bar means stubbier particles still count as
+	// streaks. Raise it to protect oval colonies sitting on the rim.
+	Dialog.addNumber("   streak must be this elongated (lower = reject more):",
+	                 coiRecallNum("circus.rimelong", 1.5));
+	// HIGHER rejects more: more slack between the particle and the rim line.
+	Dialog.addNumber("   within this many degrees of the rim (higher = reject more):",
+	                 coiRecallNum("circus.rimtol", 35));
 
 
 	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),

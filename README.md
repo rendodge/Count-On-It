@@ -73,7 +73,7 @@ is rebuilt from what is in the ROI Manager when you press OK.
 | green `+` | added by hand |
 
 **Settings** are remembered while Fiji stays open and go back to the built-in
-defaults after a relaunch — batch entire folder, min size 25, Open iterations 2.
+defaults after a relaunch — batch entire folder, min size 25, Open iterations 3.
 
 ---
 
@@ -122,6 +122,13 @@ threshold nor a size filter separates them. Two things do:
 
 Discarded streaks are removed before counting, so they cannot set the colony
 scale.
+
+The defaults lean towards **rejecting too much rather than too little**, on the
+view that a missed colony can be added back by hand but a false one has to be
+spotted first. To reject still more rim material: raise Open iterations, *lower*
+the elongation threshold (a lower bar means stubbier streaks still qualify), or
+raise the angle tolerance. To protect genuine colonies on the rim, move them the
+other way.
 
 ---
 

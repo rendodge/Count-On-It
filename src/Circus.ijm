@@ -256,7 +256,10 @@ for(n = 0; n < list.length; n++){
 		makeOval(useX, useY, useW, useH);
 		run("Overlay Options...", "stroke=black width=3 fill=none");
 		Overlay.addSelection;
-		run("Set Scale...", "distance=" + useW + " known=" + plateMM + " unit=mm");
+		// Calibrate against the circle as DRAWN, not the inset one: the drawn
+		// circle is the plate, and the plate is what has a known diameter in mm.
+		// Using the inset width here would scale every measurement by the inset.
+		run("Set Scale...", "distance=" + plateW + " known=" + plateMM + " unit=mm");
 		coiStampReceipt(list[n], "Colonies counted = " + total, BAND);
 
 		// --- 7. accept, redo, or stop ------------------------------------------

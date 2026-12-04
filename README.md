@@ -1,0 +1,209 @@
+# COUNT ON-IT
+
+Colony counting for Fiji. Ren Dodge, Ludington Lab.
+
+Three tools, run from the **Plugins ▸ Count-On-It** menu:
+
+| Tool | Does | Version |
+|---|---|---|
+| **Croptactular** | Straighten and crop plate photographs, ready for the counters | 3 |
+| **Circus** | Count colonies on circular plates | 3 |
+| **Gridiron** | Count colonies arrayed in a rectangular grid | 2beta, not yet rewritten |
+
+The 2beta macros are still installed alongside the rewritten ones so the two can
+be compared on the same plates. They appear in the menu as *Circus 2beta* and so
+on. Gridiron has only a 2beta version.
+
+---
+
+## Installing
+
+Copy the built `.ijm` files into Fiji:
+
+```
+Fiji.app/plugins/Count-On-It/
+```
+
+and restart Fiji, or use **Help ▸ Refresh Menus**. A `.ijm` file in the plugins
+folder becomes a menu entry named after the file, so nothing else is needed.
+
+Needs **ImageJ 1.53 or newer** (`String.trim`, `String.join` and
+`Dialog.addDirectory` do not exist before that). The tools check on startup and
+say so rather than failing part way through. Any operating system; nothing in
+the macros assumes one.
+
+---
+
+## Using it
+
+### Croptactular
+
+Per image: draw a line along a straight edge, **SPACE**; adjust the crop
+rectangle, **SPACE**. **SHIFT** adds a note. The previous image's line and
+rectangle are loaded each time, so SPACE alone accepts them unchanged.
+
+The image turns so your line ends up pointing **left to right**, so the
+direction matters: draw the same edge right-to-left and the plate flips 180°,
+which is the quick way to right an upside-down photograph. A vertical line turns
+it 90°.
+
+### Circus
+
+Set the parameters once; they apply to every plate in the batch and are recorded
+with every count. Per plate: put the circle on the plate, **OK**; set the
+threshold, **OK**; correct the selection by hand if you need to, **OK**; then
+Continue, Redo, or Save and exit.
+
+Once the circle is set the image is cropped to 1.1× it, so the bench and the
+plate holder are gone before anything is measured.
+
+**Correcting a plate by hand.** To remove an outline, click it (or its row in
+the ROI Manager) and press Delete there. To add a colony the tool missed, mark
+it with the **multi-point tool**. Added colonies are drawn in green. The total
+is rebuilt from what is in the ROI Manager when you press OK.
+
+**What the colours mean on the receipt:**
+
+| | |
+|---|---|
+| yellow `+` | one colony |
+| red `(+n)` | a clump the counter estimated as *n* colonies |
+| cyan `-` | a particle rejected as too small or too elongated |
+| magenta `~` | discarded as a reflection off the plate rim |
+| green `+` | added by hand |
+
+**Settings** are remembered while Fiji stays open and go back to the built-in
+defaults after a relaunch — batch entire folder, min size 25, Open iterations 2.
+
+---
+
+## How the counting works
+
+Particles round enough to be single colonies set the scale: their mean area is
+what the tool believes one colony to be. Anything larger is divided by that
+scale to estimate how many colonies the clump holds.
+
+Everything follows from that scale, so it is reported with every plate —
+`scale_particles` and the min/mean/max area of the particles that set it. **A
+total resting on one or two small particles is worth a second look**: if what
+set the scale was not really a colony, every clump estimate inherits the
+mistake.
+
+Two rules that 2beta applied invisibly are now choices in the dialog:
+
+- **Clump estimate.** 2beta divided a clump by a *larger than typical* colony
+  and subtracted a standard deviation first, which made obvious clumps read low.
+  The default now divides by the typical colony area.
+- **Small particles.** 2beta discarded anything not round and smaller than the
+  smallest round colony, regardless of your Min Size. That is now off by
+  default; your Min Size is the size filter.
+
+Both defaults therefore differ from 2beta. To compare the two versions fairly,
+set them back.
+
+### Reflections off the rim
+
+A reflection is as bright as a colony and can be the same size, so neither the
+threshold nor a size filter separates them. Two things do:
+
+- **Open iterations** removes anything narrower than roughly twice the setting,
+  however long it runs. Reflections are a few pixels wide; colonies are not.
+- **Discard streaks that follow the rim** removes particles that are near the
+  edge, elongated, *and* running along the local tangent. A round colony on the
+  rim fails the second test and is kept, which is the point.
+
+Discarded streaks are removed before counting, so they cannot set the colony
+scale.
+
+---
+
+## Output
+
+Per run, in the folder you choose:
+
+- one receipt JPEG per plate, named after the image plus the suffix
+- `Circus-counts_YYYYMMDD-HHMMSS.csv` — a fresh file each run, so a second pass
+  never overwrites the first
+
+The counts file records the result **and every setting that produced it**:
+
+```
+timestamp, tool, version, image, colonies, particles,
+plate_x, plate_y, plate_w, plate_h, plate_mm, threshold_low, threshold_high,
+method, channel, min_size, max_size, min_circ, max_aspect, mean_circ,
+open_iterations, auto_colonies, manual_added, clump_mode, drop_small,
+scale_particles, scale_min_area, scale_mean_area, scale_max_area,
+largest_clump, rim_streaks, notes
+```
+
+`colonies` is the final number; `auto_colonies` is what the tool made of it
+before any hand correction.
+
+---
+
+## Working on the code
+
+```
+src/COILib.ijm          the shared library - the only copy of each helper
+src/Croptactular.ijm    tool bodies, logic only
+src/Circus.ijm
+build.py                assembles, lints and installs
+tests/                  headless test suite
+dist/                   built output, not in git - rebuild it
+```
+
+IJ1 has no `import`, so each tool carries a `//@@COILIB@@` marker and `build.py`
+splices the library in at that point. Every shipped `.ijm` is therefore a single
+self-contained file while there is still only one copy of each helper in source.
+**Edit `src/`, never `dist/` or the copy in Fiji** — both are overwritten.
+
+```bash
+python3 build.py              # build into dist/ and lint
+python3 build.py --install    # ...and copy into Fiji
+python3 tests/run_tests.py    # run the tests headless
+```
+
+Fiji is found automatically in the usual place for your operating system. If
+yours is elsewhere, set `COI_FIJI=/path/to/Fiji.app` or pass `--fiji`.
+
+### The linters
+
+`build.py` fails the build on three IJ1 parsing traps, each of which reached a
+real plate before being understood. They share a cause: the macro language
+decides how to parse an expression from how it starts, and gives no useful error
+when it guesses wrong.
+
+```ijm
+run("Rotate... ", "angle=angle ...")   // variables are NOT substituted in
+                                       // option strings - the command gets the
+                                       // literal text and falls back to a
+                                       // remembered value, silently
+v = strfn() + "a"                      // an expression that STARTS with a
+if(strfn() == "S")                     // string-returning user function is
+return strfn() + "a"                   // parsed numerically:
+takes(strfn() + "a")                   // "Numeric return value expected"
+
+t += userfn()                          // "'=' expected" - a bare call is not
+                                       // accepted after a compound assignment
+```
+
+Write them as `"angle=" + angle`, `"" + strfn() + "a"` (or assign first), and
+`t = t + userfn()`.
+
+### A limitation of the tests
+
+**IJ1 parses a function body only when it is called**, so a function no test
+exercises is a function never syntax-checked — a green test run does not mean
+the code parses. `run_tests.py` prints the library functions nothing exercises
+after every run. Those remaining all need a GUI (the ROI Manager, the Toolbar,
+the Overlay display) and can only be checked by running the tools in Fiji.
+
+### Known gaps
+
+- Gridiron has not been rewritten; it is still 2beta, with the bugs the linters
+  now catch — including `Analyze Particles` never receiving its size and
+  circularity settings.
+- Croptactular overwrites a single `Croptactular-receipt.csv` each run, where
+  Circus writes a fresh file per run.
+- On a dense plate, colonies that have grown together are not always split by
+  the watershed. The clump estimate is a fallback for that, not a fix.

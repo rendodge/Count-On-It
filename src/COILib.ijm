@@ -265,24 +265,28 @@ function coiResizeLongEdge(target){
 	if(newH > newW) run("Rotate 90 Degrees Right");
 }
 
-function coiSelectChannel(channel){
-	// channel: grays | red | green | blue
+function coiPickChannel(title, channel){
+	// Returns the title of the window to go on working with.
+	//
+	// Only the two unwanted CHANNEL windows are closed, by name. An earlier
+	// version closed everything that was not the chosen channel, which would
+	// also have taken the untouched copy the receipt is composed against.
 	if(channel == "grays"){
 		if(bitDepth() == 24) run("8-bit");
-		return "grays";
+		return title;
 	}
-	if(bitDepth() == 24){
-		title = getTitle();
-		run("Split Channels");
-		keep = title + " (" + channel + ")";
-		list = getList("image.titles");
-		for(i = 0; i < list.length; i++){
-			if(list[i] != keep){ selectWindow(list[i]); close(); }
-		}
-		selectWindow(keep);
-		rename(title);
+	if(bitDepth() != 24) return title;      // already single-channel
+
+	run("Split Channels");
+	all  = newArray("red", "green", "blue");
+	keep = title + " (" + channel + ")";
+	for(i = 0; i < all.length; i++){
+		other = title + " (" + all[i] + ")";
+		if(other != keep && isOpen(other)){ selectWindow(other); close(); }
 	}
-	return channel;
+	if(!isOpen(keep)) exit("Could not find the " + channel + " channel of " + title + ".");
+	selectWindow(keep);
+	return keep;
 }
 
 
@@ -342,3 +346,99 @@ function coiAwaitKeyRelease(key){
 	while(isKeyDown(key)) wait(20);
 }
 
+
+
+// ---------------------------------------------------------- colony counting --
+// The scientific core, ported from v2's colonycounter() with its arithmetic
+// unchanged. The one real change is that it takes ARRAYS instead of reading the
+// Results table, which makes it a pure function and therefore testable - v2's
+// version could only be exercised by running the whole tool on a real plate.
+//
+// The idea: particles round enough to be single colonies set the scale. A
+// particle much larger than that is a clump, and its area is divided by a
+// typical colony area to estimate how many colonies it holds.
+
+function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect){
+	out = newArray(areas.length);          // zeros
+	if(areas.length == 0) return out;
+
+	// Areas of the particles round enough to be taken as single colonies.
+	// NOTE the asymmetry, kept from v2: this test is '>' while the per-particle
+	// test below is '>='. They differ for a particle exactly at the threshold.
+	circAreas = newArray(areas.length);
+	n = 0;
+	for(i = 0; i < areas.length; i++){
+		if(circs[i] > minMeanCirc){ circAreas[n] = areas[i]; n++; }
+	}
+
+	// No round particles at all: no scale to judge clumps by, so v2 returned
+	// all zeros. Preserved - the caller reports "colonies not detected".
+	if(n == 0) return out;
+
+	circAreas = Array.trim(circAreas, n);
+	Array.getStatistics(circAreas, aMin, aMax, aMean, aSD);
+
+	MSM = (aMin + aMean) / 2;              // a small colony
+	MLG = (aMax + aMean) / 2;              // a large one
+
+	for(i = 0; i < areas.length; i++){
+		out[i] = 1;
+		if(circs[i] >= minMeanCirc){
+			out[i] = 1;                    // round: one colony
+		} else {
+			if(areas[i] < MLG * 0.5) out[i] = round(areas[i] / MSM);
+			else                     out[i] = round((areas[i] - aSD) / MLG);
+		}
+		if((out[i] <= 0) && (areas[i] >= aMin)) out[i] = 1;
+		if((out[i] <= 0) && (areas[i] <  aMin)) out[i] = 0;
+		if(aspects[i] > maxAspect)              out[i] = 0;   // too elongated
+	}
+	return out;
+}
+
+
+// ------------------------------------------------------------- the receipt --
+
+function coiMarkColonies(counts){
+	// Recolour the ROIs by what the counter made of each: cyan '-' rejected,
+	// yellow '+' one colony, red '(+n)' a clump counted as n.
+	roiManager("UseNames", "true");
+	roiManager("Set Line Width", 2);
+	for(i = 0; i < roiManager("count"); i++){
+		roiManager("Select", i);
+		roiManager("Rename", "");
+		roiManager("Set Color", "white");
+	}
+	for(i = 0; i < roiManager("count"); i++){
+		if(i >= counts.length) return;     // guard: v2 indexed blind
+		roiManager("Select", i);
+		if(counts[i] == 0){
+			roiManager("Rename", "-");
+			roiManager("Set Color", "cyan");
+		} else if(counts[i] == 1){
+			roiManager("Rename", "+");
+			roiManager("Set Color", "yellow");
+		} else {
+			roiManager("Rename", "(+" + counts[i] + ")");
+			roiManager("Set Color", "red");
+		}
+	}
+}
+
+function coiStampReceipt(label, headline, bandHeight){
+	// Add a black band under the image and write the count and provenance into
+	// it, so the saved JPEG says what it is without reference to a spreadsheet.
+	setBackgroundColor(0, 0, 0);
+	w = getWidth();
+	h = getHeight() + bandHeight;
+	run("Canvas Size...", "width=" + w + " height=" + h + " position=Top-Center");
+
+	setColor("white");
+	setFont("SansSerif", 60, "bold");
+	Overlay.drawString(headline, 20, h - bandHeight + 80);
+	setFont("SansSerif", 40, "plain");
+	Overlay.drawString(label + "     " + coiStamp() + "     COUNT ON-IT " + coiVersion(),
+	                   20, h - 20);
+	Overlay.show();
+	return h;
+}

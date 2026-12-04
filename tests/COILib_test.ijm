@@ -155,6 +155,64 @@ check("grid returns bounds", "" + b[0] + "," + b[1] + "," + b[2] + "," + b[3], "
 check("selection restored", selectionType(), 0);
 close();
 
+// -- colony counting ----------------------------------------------------------
+// The scientific core. Expectations below are hand-computed from v2's
+// arithmetic, not read back from this implementation. ImageJ's
+// Array.getStatistics uses the SAMPLE (n-1) standard deviation - verified -
+// which matters for the clump branch.
+function counted(areas, circs, aspects){
+	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5);
+	return String.join(c, ",");
+}
+function totalled(areas, circs, aspects){
+	return coiSum(coiCountColonies(areas, circs, aspects, 0.85, 2.5));
+}
+
+ones = newArray(1, 1, 1);
+
+// Three round colonies and one big clump. circAreas = [100,100,100]:
+// mean 100, sd 0, so MSM = MLG = 100. The clump is 900, not below MLG*0.5,
+// so round((900 - 0) / 100) = 9.
+check("round colonies count 1 each",
+      counted(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1)),
+      "1,1,1,9");
+check("clump total", totalled(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1)), 12);
+
+// Same plate, but the clump is too elongated to be colonies at all.
+check("aspect filter rejects",
+      counted(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,3)),
+      "1,1,1,0");
+
+// circAreas = [80,120]: mean 100, sample sd 28.2843, MSM 90, MLG 110.
+// 500 is not below MLG*0.5 (55), so round((500 - 28.2843) / 110) = 4.
+check("clump uses sd and MLG",
+      counted(newArray(80,120,500), newArray(0.9,0.9,0.4), ones), "1,1,4");
+
+// 40 is below 55, so round(40 / 90) = 0; it is also below the smallest round
+// colony, so it stays 0 rather than being rescued to 1.
+check("speck below the smallest colony is dropped",
+      counted(newArray(80,120,40), newArray(0.9,0.9,0.4), ones), "1,1,0");
+
+// 80 is not below 55, so round((80 - 28.2843) / 110) = 0 - but it is as big as
+// the smallest round colony, so the rescue branch makes it 1.
+check("area at the minimum is rescued to 1",
+      counted(newArray(80,120,80), newArray(0.9,0.9,0.4), ones), "1,1,1");
+
+// The thresholds are asymmetric in v2 and kept so: a particle exactly at
+// minMeanCirc is EXCLUDED from the scale ('>') but still counts as one ('>=').
+check("exactly at minMeanCirc still counts as one",
+      counted(newArray(100,100,100), newArray(0.9,0.9,0.85), ones), "1,1,1");
+
+// Nothing round enough to set a scale: v2 returned all zeros, and the caller
+// reports "colonies not detected".
+check("no round particles gives no counts",
+      counted(newArray(300,400), newArray(0.2,0.3), newArray(1,1)), "0,0");
+
+// .length cannot be taken off a call directly in IJ1 - assign first.
+empty = newArray(0);
+emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5);
+check("empty input", emptyOut.length, 0);
+
 // -----------------------------------------------------------------------------
 print("");
 if(FAILED == 0) print("ALL " + RAN + " CHECKS PASSED");

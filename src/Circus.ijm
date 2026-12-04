@@ -1,0 +1,311 @@
+// =============================================================================
+// CIRCUS - colony counting on circular plates, COUNT ON-IT suite
+// Ren Dodge, Ludington Lab
+//
+// Per image:
+//   adjust the circle over the plate     -> OK
+//   adjust the threshold                 -> OK
+//   inspect the overlay, then Continue / Redo / Save and exit
+//
+// Counting is v2's algorithm, unchanged: particles round enough to be single
+// colonies set the scale, and anything much bigger is divided by that scale to
+// estimate how many colonies the clump holds. It lives in COILib as
+// coiCountColonies() and is covered by unit tests.
+//
+// WHAT CHANGED FROM 2beta, and why your counts may move:
+//   v2 wrote  run("Analyze Particles...", "size=mincolony-maxcolony ...")
+//   with mincolony and mincircle as bare names. IJ1 sends those literally, so
+//   the filter fell back to whatever Analyze Particles last remembered and your
+//   Min Size / Max Size / Min Circ were never applied. They are applied now.
+//   Set Scale had the same fault, so the scale bar and any mm measurement were
+//   wrong too. Compare a plate against 2beta before trusting a batch.
+//
+// Source lives in src/. Do not edit the built file in dist/ or in Fiji's
+// plugins folder - build.py overwrites both. See src/COILib.ijm for the rules.
+// =============================================================================
+
+//@@COILIB@@
+
+LONG_EDGE  = 3000;   // px; Circus worked at 3000, Croptactular at 4000
+BAND       = 200;    // px of black band under the receipt image
+
+// --------------------------------------------------------------- parameters --
+
+Dialog.create("CIRCUS " + coiVersion());
+	Dialog.addMessage("Counts colonies on circular plates.");
+	Dialog.addMessage("Set the parameters once; they are applied to every image\n" +
+	                  "in the batch and recorded in the results file.");
+
+	Dialog.addChoice("Source:", newArray("Batch entire folder",
+	                                     "Start from current image",
+	                                     "Process single image"),
+	                 coiPrefGet("circus.source", "Batch entire folder"));
+	Dialog.addDirectory("Images from:", coiPrefGet("circus.srcdir", ""));
+	Dialog.addDirectory("Receipts to:",  coiPrefGet("circus.outdir", ""));
+
+	Dialog.addMessage("Particle filter:");
+	Dialog.addNumber("Min size (px):", coiPrefGetNum("circus.minsize", 100));
+	Dialog.addString("Max size (px):", coiPrefGet("circus.maxsize", "Infinity"), 10);
+	Dialog.addNumber("Min circularity:", coiPrefGetNum("circus.mincirc", 0.5));
+	Dialog.addNumber("Max aspect ratio:", coiPrefGetNum("circus.maxaspect", 2.5));
+
+	Dialog.addMessage("Counting:");
+	// v2 hard-coded this at 0.85 where nobody could see it, yet it decides which
+	// particles set the scale for every clump estimate on the plate.
+	Dialog.addNumber("Round enough to be one colony (circularity):",
+	                 coiPrefGetNum("circus.meancirc", 0.85));
+
+	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
+	                 coiPrefGet("circus.method", "watershed"));
+	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
+	                 coiPrefGet("circus.channel", "grays"));
+	Dialog.addNumber("Plate diameter (mm):", coiPrefGetNum("circus.plate", 88));
+	Dialog.addString("Receipt suffix:", coiPrefGet("circus.suffix", "-COI-Receipt"), 16);
+Dialog.show();
+
+source     = Dialog.getChoice();
+srcField   = coiDirPath(Dialog.getString());
+outField   = coiDirPath(Dialog.getString());
+minSize    = Dialog.getNumber();
+maxSize    = String.trim(Dialog.getString());
+minCirc    = Dialog.getNumber();
+maxAspect  = Dialog.getNumber();
+meanCirc   = Dialog.getNumber();
+method     = Dialog.getChoice();
+channel    = Dialog.getChoice();
+plateMM    = Dialog.getNumber();
+suffix     = Dialog.getString();
+
+coiPrefSet("circus.source", source);
+coiPrefSet("circus.minsize", minSize);
+coiPrefSet("circus.maxsize", maxSize);
+coiPrefSet("circus.mincirc", minCirc);
+coiPrefSet("circus.maxaspect", maxAspect);
+coiPrefSet("circus.meancirc", meanCirc);
+coiPrefSet("circus.method", method);
+coiPrefSet("circus.channel", channel);
+coiPrefSet("circus.plate", plateMM);
+coiPrefSet("circus.suffix", suffix);
+
+if(maxSize == "") maxSize = "Infinity";
+if(plateMM <= 0) exit("Plate diameter must be greater than 0.");
+
+
+// ------------------------------------------------------------- what to do --
+
+if(source == "Start from current image" || source == "Process single image"){
+	if(nImages == 0) exit("Open an image first, or choose \"Batch entire folder\".");
+	srcDir  = getDirectory("image");
+	openImg = getTitle();
+	if(srcDir == "") exit("That image has no folder on disk. Save it first.");
+	close();
+} else {
+	srcDir = srcField;
+	if(srcDir == "") srcDir = getDirectory("Choose the folder of plate images");
+	if(!File.isDirectory(srcDir)) exit("Not a folder:\n" + srcDir);
+	openImg = "";
+}
+coiPrefSet("circus.srcdir", srcDir);
+
+list = coiImageList(srcDir);
+if(list.length == 0) exit("No image files in:\n" + srcDir);
+
+if(source == "Start from current image"){
+	at = coiIndexOf(list, openImg);
+	if(at < 0) exit("Could not find " + openImg + " in its own folder.");
+	list = Array.slice(list, at, list.length);
+} else if(source == "Process single image"){
+	at = coiIndexOf(list, openImg);
+	if(at < 0) exit("Could not find " + openImg + " in its own folder.");
+	list = newArray(openImg);
+}
+
+outDir = outField;
+if(outDir == "") outDir = getDirectory("Choose where the receipts go");
+coiEnsureDir(outDir);
+if(!File.isDirectory(outDir)) exit("Could not create the output folder:\n" + outDir);
+if(outDir == srcDir) exit("The receipts folder must not be the source folder,\n" +
+                          "or receipts will be counted on the next run.");
+coiPrefSet("circus.outdir", outDir);
+
+csv = outDir + "Circus-counts.csv";
+coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
+                 "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
+                 "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,notes");
+
+
+// --------------------------------------------------------------- the batch --
+
+run("Set Measurements...", "area center perimeter shape display redirect=None decimal=3");
+run("Colors...", "selection=yellow");
+
+plateX = -1; plateY = -1; plateW = -1; plateH = -1;   // carried between images
+lowCut = -1; highCut = -1;
+notes  = "";
+grand  = 0;
+
+for(n = 0; n < list.length; n++){
+
+	counter = "[" + (n+1) + "/" + list.length + "] ";
+	redo    = true;
+
+	while(redo){
+		redo = false;
+		run("Close All");
+		if(roiManager("count") > 0) roiManager("reset");
+		run("Clear Results");
+
+		setBatchMode("hide");
+		open(srcDir + list[n]);
+		coiResizeLongEdge(LONG_EDGE);
+		setBatchMode("exit and display");
+		run("Maximize");
+		run("Scale to Fit");
+
+		title = getTitle();
+		notes = "";
+
+		// --- 1. the plate ---------------------------------------------------
+		if(plateW <= 0){
+			getDimensions(iw, ih, ich, isl, ifr);
+			makeOval((iw / 2) - 0.45 * ih, 0.05 * ih, 0.9 * ih, 0.9 * ih);
+		} else {
+			makeOval(plateX, plateY, plateW, plateH);
+		}
+		setTool("oval");
+		showStatus("CIRCUS " + counter + "put the circle on the plate, then OK");
+		waitForUser("CIRCUS  " + counter + list[n],
+		            "Adjust the circle so it sits on the plate,\nthen press OK.");
+		if(selectionType() != 1 && selectionType() != 0)
+			exit("A circular selection is needed to mark the plate.");
+		getSelectionBounds(plateX, plateY, plateW, plateH);
+
+		// A clean copy to compose the receipt against.
+		run("Select None");
+		run("Duplicate...", "title=Overlay_" + title);
+		overlayTitle = getTitle();
+		selectWindow(title);
+
+		// --- 2. channel ------------------------------------------------------
+		title = coiPickChannel(title, channel);
+
+		// --- 3. threshold ----------------------------------------------------
+		selectWindow(title);
+		run("Remove Overlay");
+		if(lowCut < 0) setAutoThreshold("Default dark");
+		else           setThreshold(lowCut, highCut);
+		run("Threshold...");
+		showStatus("CIRCUS " + counter + "set the threshold so colonies are red, then OK");
+		waitForUser("CIRCUS  " + counter + list[n],
+		            "Set the threshold so the colonies are picked out,\nthen press OK.");
+		getThreshold(lowCut, highCut);
+		if(lowCut < 0) exit("No threshold was set.");
+		setThreshold(lowCut, highCut);
+
+		// --- 4. find the particles -------------------------------------------
+		makeOval(plateX, plateY, plateW, plateH);
+		if(method == "watershed") circusWatershed();
+		else                      circusPuddle();
+
+		// --- 5. count them ----------------------------------------------------
+		if(nResults == 0){
+			counts = newArray(0);
+			total  = 0;
+			notes  = "no particles found";
+		} else {
+			areas   = coiResultsColumn("Area");
+			circs   = coiResultsColumn("Circ.");
+			aspects = coiResultsColumn("AR");
+			counts  = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect);
+			total   = coiSum(counts);
+			if(total <= 0) notes = "colonies not detected";
+			else           coiMarkColonies(counts);
+		}
+
+		// --- 6. the receipt ----------------------------------------------------
+		selectWindow(title);
+		if(total > 0) roiManager("Show All");
+		run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
+		makeOval(plateX, plateY, plateW, plateH);
+		run("Overlay Options...", "stroke=black width=3 fill=none");
+		Overlay.addSelection;
+		run("Set Scale...", "distance=" + plateW + " known=" + plateMM + " unit=mm");
+		coiStampReceipt(list[n], "Colonies counted = " + total, BAND);
+
+		// --- 7. accept, redo, or stop ------------------------------------------
+		showStatus("CIRCUS " + counter + "inspect the overlay");
+		Dialog.create("CIRCUS  " + counter + list[n]);
+		Dialog.addMessage("Counted " + total + " colonies from " + nResults + " particles.");
+		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
+		Dialog.addString("Notes:", notes, 24);
+		Dialog.show();
+		next  = Dialog.getChoice();
+		notes = Dialog.getString();
+
+		if(next == "Redo this image"){
+			redo = true;
+			continue;
+		}
+
+		saveAs("Jpeg", outDir + File.nameWithoutExtension + suffix);
+
+		row = "" + coiCsvEscape(coiStamp()) + ",Circus," + coiVersion() + "," +
+		      coiCsvEscape(list[n]) + "," + total + "," + nResults + "," +
+		      plateX + "," + plateY + "," + plateW + "," + plateH + "," + plateMM + "," +
+		      lowCut + "," + highCut + "," +
+		      coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
+		      minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
+		      maxAspect + "," + meanCirc + "," + coiCsvEscape(notes);
+		coiCsvAppend(csv, row);
+		grand = grand + total;
+
+		if(next == "Save and exit"){
+			run("Close All");
+			showStatus("CIRCUS stopped after " + (n+1) + " image(s). Counts in " + csv);
+			exit();
+		}
+	}
+}
+
+run("Close All");
+showStatus("CIRCUS done - " + list.length + " plate(s), " + grand + " colonies. Counts in " + csv);
+
+
+// ------------------------------------------------------------------ steps --
+
+function circusWatershed(){
+	run("Remove Overlay");
+	setOption("BlackBackground", false);
+	run("Convert to Mask");
+	run("Gaussian Blur...", "sigma=2");
+	run("Make Binary");
+	makeOval(plateX, plateY, plateW, plateH);
+	run("Watershed");
+	// Every value here was a bare variable name in v2, so none of them reached
+	// Analyze Particles and the filter silently used remembered values.
+	run("Analyze Particles...",
+	    "size=" + minSize + "-" + maxSize +
+	    " circularity=" + minCirc + "-1.00 show=Overlay display add");
+}
+
+function circusPuddle(){
+	// Erode away the speckle, reinflate what survives, and threshold again, so
+	// touching colonies read as one blob rather than being split.
+	run("Convert to Mask");
+	run("Make Binary");
+	run("Erode");
+	run("Open");
+	run("Remove Overlay");
+	if(roiManager("count") > 0) roiManager("reset");
+	run("Gaussian Blur...", "sigma=5");
+	run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=50");
+	run("Threshold...");
+	waitForUser("CIRCUS", "Puddle: set the second threshold on the\n" +
+	                      "reinflated blobs, then press OK.");
+	getThreshold(puddleLow, puddleHigh);
+	setThreshold(puddleLow, puddleHigh);
+	run("Convert to Mask");
+	makeOval(plateX, plateY, plateW, plateH);
+	run("Analyze Particles...",
+	    "size=" + minSize + "-" + maxSize + " show=Overlay display add");
+}

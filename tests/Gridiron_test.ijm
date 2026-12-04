@@ -43,23 +43,44 @@ method = "watershed"; channel = "grays";
 minSize = 25; maxSize = "Infinity"; minCirc = 0.5; maxAspect = 2.5;
 meanCirc = 0.85; openIters = 3; clumpMode = "local"; dropSmall = 0;
 plateMM = 110; notes = "a note, with a comma";
-maxWellFrac = 0.35; maxClump = 20; nOutside = 4;
+minCover = 0.15; maxShare = 0.035; nOutside = 4;
+
+// -- what a well is worth ------------------------------------------------------
+// One definition, so the receipt, the long file and the matrix cannot disagree
+// about a refused well.
+check("a counted well is its number", wellValue(7, 0), "7");
+check("a refused well is N/A", wellValue(7, 1), "N/A");
+check("zero is still a count", wellValue(0, 0), "0");
+
+// A refused well contributes nothing to the plate total: its partial figure
+// would make the total look like a count when it is not one.
+check("refused wells are left out of the total",
+      countableTotal(newArray(3, 8, 2, 5), newArray(0, 1, 0, 0)), 10);
+check("all refused totals zero",
+      countableTotal(newArray(3, 8), newArray(1, 1)), 0);
+check("none refused totals everything",
+      countableTotal(newArray(3, 8), newArray(0, 0)), 11);
 
 // -- where the evidence is thinnest -------------------------------------------
 // A clump estimate inherits whatever the colony scale got wrong, so the well
 // resting on the fewest round colonies is the one to look at. Wells that
-// counted nothing are not candidates - there is no estimate to distrust.
+// counted nothing are not candidates - there is no estimate to distrust - and
+// neither are refused wells, for the same reason.
 scaleCounts = newArray(5, 1, 9, 0, 4, 7);
 counts      = newArray(3, 8, 2, 0, 1, 6);
-msg = thinnestWell(scaleCounts, counts);
+msg = thinnestWell(scaleCounts, counts, newArray(0, 0, 0, 0, 0, 0));
 check("thinnest well found", has(msg, "well A2"), 1);
 check("thinnest well reports its count", has(msg, "counted 8"), 1);
 check("thinnest well reports the evidence", has(msg, "from 1 round"), 1);
-
-// A well with no colonies is skipped even though its scale count is lowest.
 check("empty wells are not candidates", has(msg, "well B1"), 0);
 
-empty = thinnestWell(newArray(0, 0, 0, 0, 0, 0), newArray(0, 0, 0, 0, 0, 0));
+// With A2 refused the next-thinnest countable well is reported instead.
+skipped = thinnestWell(scaleCounts, counts, newArray(0, 1, 0, 0, 0, 0));
+check("refused wells are not candidates either", has(skipped, "well A2"), 0);
+check("the next thinnest is reported", has(skipped, "well B2"), 1);
+
+empty = thinnestWell(newArray(0, 0, 0, 0, 0, 0), newArray(0, 0, 0, 0, 0, 0),
+                     newArray(0, 0, 0, 0, 0, 0));
 check("nothing counted says so", has(empty, "No well reported"), 1);
 
 // -- the results files ---------------------------------------------------------
@@ -76,20 +97,26 @@ csv = tmp + "wells.csv";
 coiCsvStart(csv, gridHeader());
 notes = "plain";
 writeWellRows("plate-one.jpg", counts, counts, newArray(1,2,3,4,5,6),
-              scaleCounts, newArray(1,1,1,1,1,1), newArray(0,0,1,0,0,0),
-              newArray(0.1, 0.2, 0.9, 0.1, 0.1, 0.1));
+              scaleCounts, newArray(1,1,1,1,1,1),
+              newArray(0.1, 0.2, 0.9, 0.1, 0.1, 0.1), newArray(0,0,1,0,0,0));
 lines = split(File.openAsString(csv), "\n");
 check("a row per well plus the header", lines.length, 7);
 // Assigned first: IJ1 will not index the result of a call in place
 // ("')' expected" at the '[').
 third = split(lines[3], ",");
-check("crowded flag reaches the row", third[12], "1");
-check("largest blob fraction reaches the row", third[13], "0.900");
+// A refused well: N/A in `colonies`, 0 in `countable`, and auto_colonies still
+// carrying the figure it would have reported.
+check("refused well reads N/A", third[7], "N/A");
+check("refused well is not countable", third[8], "0");
+check("refused well keeps its would-be count", third[9], "2");
+check("well coverage reaches the row", third[11], "0.9000");
 check("particles outside wells reaches the row", third[14], "4");
 
 head = split(lines[0], ",");
 first = split(lines[1], ",");
 check("row has as many fields as the header", first.length, head.length);
+check("a countable well is a number", first[7], "3");
+check("a countable well says so", first[8], "1");
 check("image in the row", first[3], "plate-one.jpg");
 check("well label in the row", first[4], "A1");
 check("row index is 1-based", first[5], "1");
@@ -108,8 +135,7 @@ csv = tmp + "commas.csv";
 notes = "a note, with a comma";
 coiCsvStart(csv, "header");
 writeWellRows("plate, one.jpg", counts, counts, newArray(1,2,3,4,5,6),
-              scaleCounts, newArray(1,1,1,1,1,1), newArray(0,0,0,0,0,0),
-              newArray(6));
+              scaleCounts, newArray(1,1,1,1,1,1), newArray(6), newArray(6));
 raw = split(File.openAsString(csv), "\n");
 check("comma in the filename is quoted", has(raw[1], "\"plate, one.jpg\""), 1);
 check("comma in the note is quoted", has(raw[1], "\"a note, with a comma\""), 1);
@@ -141,11 +167,10 @@ Overlay.remove;
 drawCellCounts(newArray(1, 2, 3, 4, 5, 6), newArray(0, 0, 0, 0, 0, 0), 600, 400);
 check("one label per well", Overlay.size, 6);
 
-// A well holding growth too dense to count is marked, because its number is
-// then a floor rather than a count.
+// A refused well is labelled too - N/A rather than a number.
 Overlay.remove;
 drawCellCounts(newArray(1, 2, 3, 4, 5, 6), newArray(0, 1, 0, 0, 0, 0), 600, 400);
-check("crowded wells still get a label", Overlay.size, 6);
+check("refused wells still get a label", Overlay.size, 6);
 close();
 
 // A 24-column grid must still produce legible, clamped type rather than a
@@ -158,14 +183,16 @@ check("labels drawn on a small plate too", Overlay.size, 6);
 close();
 
 // -- what cannot be tested here ------------------------------------------------
-// coiCellTotalsFromRois, coiMarkColonies and coiSumRoiLabels rebuild the well
-// totals from the ROI manager after the operator has deleted and added
-// outlines. Reaching them headlessly was tried: roiManager() throws
-// java.awt.HeadlessException, because the manager is a window. They are listed
-// as unexercised after every run and have to be checked by running Gridiron in
-// Fiji - put a plate through with "Pause on each plate" ticked, delete an
-// outline and add a point, and confirm the well numbers on the receipt change
-// by the right amount in the right wells.
+// coiRoiCellIndices, coiRoiLabelCounts, coiMarkColonies and coiSumRoiLabels
+// read the ROI manager; coiWellCoverage paints it onto a scratch image.
+// Reaching them headlessly was tried: roiManager() throws
+// java.awt.HeadlessException, because the manager is a window. Everything they
+// FEED is pure and tested above - coiCellSums, coiFlagFullWells, wellValue,
+// countableTotal - so what is untested is the reading, not the judgement.
+//
+// Check in Fiji: put a plate through with "Pause on each plate" ticked, delete
+// the growth out of a refused well and confirm it stops saying N/A, and add a
+// point and confirm the right well changes by one.
 
 // -----------------------------------------------------------------------------
 print("");

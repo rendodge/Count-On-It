@@ -70,7 +70,7 @@ is rebuilt from what is in the ROI Manager when you press OK.
 | red `(+n)` | a clump the counter estimated as *n* colonies |
 | cyan `-` | a particle rejected as too small or too elongated |
 | magenta `~` | discarded — a reflection off the plate rim (Circus), or in no well at all (Gridiron) |
-| orange `#` | too dense to count — Gridiron only |
+| orange `#` | in a well refused as too full to count — Gridiron only |
 | green `+` | added by hand |
 
 **Settings** are remembered while Fiji stays open and go back to the built-in
@@ -96,25 +96,44 @@ off the grid belongs to no well and is counted nowhere. `coiCellRect` is the one
 definition of where a well is, used both to draw the grid and to decide
 membership, so what you see outlined is exactly what is counted.
 
-**Growth too dense to count is refused rather than guessed at.** A confluent
-blob has no colony structure left in it, so dividing its area by a typical
-colony is arithmetic on a meaningless number. Two independent rules reject one,
-either of which can be set to 0 to disable it:
+**A well too full to count reports `N/A`.** A confluent well has no colony
+boundaries left inside it, so dividing its area by a typical colony is
+arithmetic on a number that stopped meaning anything. Gridiron refuses rather
+than guesses, and such a well contributes nothing to the plate total.
 
-- **by area** — a blob covering more than a fraction of a well (default 0.35).
-  Needs no colony scale, so one bad scale cannot throw it off.
-- **by estimate** — a blob the counter would report above some number of
-  colonies (default 20). Catches a long merged streak that covers little of any
-  one well but would still be reported as a confident large number.
+The test is **how much of the well is covered, by how few blobs**. Neither
+figure works alone: twelve separate colonies and three merged lawns reach the
+same coverage, and a nearly empty well has few blobs and counts perfectly well.
+What separates them is how much of the well each blob covers on average.
 
-Rejected blobs are drawn **orange** with a `#`, and the well's number gets a
-trailing `!` — its count is then a *floor*, the countable colonies only. Without
-the mark a half-confluent well would read as a confident low count.
+```
+coverage 0.30 over 11 blobs -> 0.027 each   a dozen colonies    countable
+coverage 0.30 over  3 blobs -> 0.100 each   three merged lawns  N/A
+```
+
+Two settings, either of which can be 0 to switch the rule off:
+
+- **minimum coverage** (default 0.15) — a floor, so one roomy colony in an
+  otherwise empty well is not called confluent on the strength of being a
+  single blob.
+- **maximum average blob share** (default 3.5% of the well).
+
+Coverage is measured **in pixels**, not by adding up particle areas, because a
+lawn that has run across several wells covers all of them though its centroid
+is in only one. Refused wells read `N/A` in orange and their particles are drawn
+orange with a `#`.
 
 Those two defaults are a starting point, not a measurement. Every row records
-`largest_blob_well_fraction`, which is exactly what the area rule is
-thresholded against, so sort a finished run by that column to see where
-countable wells stop and lawns begin, and set the threshold from that.
+`well_coverage` and `particles` — the two figures the refusal is decided from —
+so a finished run tells you where to put the thresholds:
+
+```python
+df["share"] = df.well_coverage / df.particles.clip(lower=1)
+df.sort_values("share")[["well", "well_coverage", "particles", "share"]]
+```
+
+Read down that until the wells stop being countable by eye, and set the
+threshold there.
 
 The counting is Circus's, shared and unchanged: `coiCountColonies()` runs over
 the whole plate at once, so the colony scale and the clump arithmetic are
@@ -214,12 +233,13 @@ Gridiron writes two files per run instead of one:
   once the batch is over, since each image is a column, so a crash loses it
   while the long file survives.
 
-Per well, the long file records `colonies`, `auto_colonies`, `particles`,
-`well_scale_colonies` (how many round colonies set that well's scale),
-`largest_clump`, `crowded_blobs` (how many blobs were too dense to count — any
-value above 0 means `colonies` is a floor) and `largest_blob_well_fraction`.
-`particles_outside_wells` is per plate: how many fell in a gap, in the border,
-or off the grid. **A well whose count rests on one round colony is worth a
+Per well, the long file records `colonies` (a number, or `N/A`), `countable`
+(the same fact as 0/1, so a numeric read needs no string handling —
+`df[df.countable == 1].colonies.astype(int)`), `auto_colonies` (what a refused
+well *would* have reported, kept rather than thrown away), `particles`,
+`well_coverage`, `well_scale_colonies` (how many round colonies set that well's
+scale) and `largest_clump`. `particles_outside_wells` is per plate: how many
+fell in a gap, in the border, or off the grid. **A well whose count rests on one round colony is worth a
 second look** — the inspect dialog names the thinnest well on each plate for
 exactly that reason.
 

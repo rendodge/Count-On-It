@@ -364,6 +364,32 @@ check("indicator below threshold", ind[1], 0);
 check("indicator just above", ind[2], 1);
 check("indicator is strict at the threshold", ind[3], 0);
 
+// -- refusing a well that is too full to count ---------------------------------
+// The distinction that matters, and the one coverage alone cannot make: a
+// crowded but RESOLVED well against a confluent one. Both reach the same
+// coverage; what separates them is how much of the well each blob covers.
+//
+//   0.30 over 11 blobs -> 0.027 each, a dozen separate colonies: countable
+//   0.30 over  3 blobs -> 0.100 each, three merged masses:       refused
+cov   = newArray(0.30, 0.30, 0.05, 0.90, 0.14, 0.15);
+blobs = newArray(11,   3,    1,    0,    1,    1);
+full  = coiFlagFullWells(cov, blobs, 0.15, 0.035);
+check("crowded but resolved is countable", full[0], 0);
+check("same coverage from few blobs is refused", full[1], 1);
+check("a sparse well is never refused", full[2], 0);
+check("covered with nothing resolved in it is refused", full[3], 1);
+// The coverage floor is what stops one roomy colony in an empty well - a single
+// blob, so a high share - from being called confluent. It is a floor, not a
+// threshold on its own: at the floor the share still has to fail.
+check("below the coverage floor is kept", full[4], 0);
+check("at the coverage floor the share still decides", full[5], 1);
+
+// Either setting at 0 turns the whole rule off, so nothing is ever refused.
+offA = coiFlagFullWells(cov, blobs, 0, 0.035);
+offB = coiFlagFullWells(cov, blobs, 0.15, 0);
+check("zero coverage floor disables the rule", coiSum(offA), 0);
+check("zero share disables the rule", coiSum(offB), 0);
+
 // Local scale from a ready-made assignment, which is how Gridiron gets its
 // wells. A particle with no well still contributes to the plate mean and
 // receives it, since dropping it would move the scale for everything else.

@@ -624,33 +624,102 @@ function coiIndicator(values, threshold){
 	return out;
 }
 
-function coiCellTotalsFromRois(cols, rows, gap, border, ox, oy, w, h){
-	// Per-well totals rebuilt from the ROI manager as it stands now, so manual
-	// additions and deletions are reflected. The ROI labels coiMarkColonies
-	// wrote are the record of what the counter decided; see coiCountFromLabel.
+function coiRoiCellIndices(cols, rows, gap, border, ox, oy, w, h){
+	// Which well each ROI in the manager sits in, by the SAME gap/border rule
+	// the automatic pass uses - so a colony added by hand between two wells is
+	// credited to neither of them.
 	//
-	// GUI-bound, so the test suite cannot reach it - it is listed as unexercised
-	// after every run and has to be checked by running Gridiron in Fiji.
-	out = newArray(maxOf(1, cols * rows));
-	n = roiManager("count");
+	// GUI-bound: the ROI manager is a window and throws HeadlessException, so
+	// the test suite cannot reach this. Everything it feeds is pure and tested.
+	n  = roiManager("count");
 	cx = newArray(n);
 	cy = newArray(n);
-	labels = newArray(n);
 	for(i = 0; i < n; i++){
 		roiManager("Select", i);
-		labels[i] = coiCountFromLabel(selectionName);
 		getSelectionBounds(rx, ry, rw, rh);
 		cx[i] = rx + rw / 2;
 		cy[i] = ry + rh / 2;
 	}
-	// The same gap/border rule the automatic pass uses, so a colony added by
-	// hand between two wells is not credited to either of them.
-	cellOf = coiAssignCells(cx, cy, cols, rows, gap, border, ox, oy, w, h);
+	run("Select None");
+	// Assigned, then returned: IJ1 does not reliably carry an array back
+	// through `return userfn(...)`.
+	out = coiAssignCells(cx, cy, cols, rows, gap, border, ox, oy, w, h);
+	return out;
+}
+
+function coiRoiLabelCounts(){
+	// What each ROI in the manager is worth, read from the label coiMarkColonies
+	// wrote. This is how a plate is re-totalled after the operator has deleted
+	// and added outlines.
+	n = roiManager("count");
+	out = newArray(n);
 	for(i = 0; i < n; i++){
-		if(cellOf[i] < 0) continue;
-		out[cellOf[i]] = out[cellOf[i]] + labels[i];
+		roiManager("Select", i);
+		out[i] = coiCountFromLabel(selectionName);
 	}
 	run("Select None");
+	return out;
+}
+
+function coiWellCoverage(cols, rows, gap, border, ox, oy, w, h, iw, ih){
+	// How much of each well is actually COVERED by growth, as a fraction of the
+	// well's drawn rectangle.
+	//
+	// Measured in pixels, not from particle areas added up by centroid, because
+	// a lawn that has run across several wells belongs to all of them. Its
+	// centroid is in one well and its area would be credited only there, which
+	// is how three obviously confluent wells came back as 0, 5 and a number.
+	//
+	// The particles are painted onto a scratch image rather than measured off
+	// the working one, so the polarity is known: 255 is growth, whatever
+	// BlackBackground and the inverting LUT happen to be doing.
+	out = newArray(maxOf(1, cols * rows));
+	src = getTitle();
+	newImage("COI_coverage", "8-bit black", iw, ih, 1);
+	scratch = getTitle();
+	setColor(255);
+	for(i = 0; i < roiManager("count"); i++){
+		roiManager("Select", i);
+		fill();
+	}
+	run("Select None");
+	for(j = 0; j < rows; j++){
+		for(i = 0; i < cols; i++){
+			r = coiCellRect(i, j, cols, rows, gap, border, ox, oy, w, h);
+			makeRectangle(r[0], r[1], r[2], r[3]);
+			getStatistics(pixels, mean);
+			out[j * cols + i] = mean / 255;
+		}
+	}
+	run("Select None");
+	close(scratch);
+	selectWindow(src);
+	return out;
+}
+
+function coiFlagFullWells(coverage, blobs, minCoverage, maxBlobShare){
+	// 1 where a well is too full to count: too much of it covered, by too few
+	// blobs. Those two together are what separates a crowded but RESOLVED well
+	// - a dozen colonies that the watershed kept apart - from a confluent one,
+	// where a handful of merged masses cover the same ground and the colony
+	// boundaries inside them no longer exist.
+	//
+	// Coverage alone cannot do it: a well of twelve separate colonies and a
+	// well of three merged lawns reach the same coverage. Blob count alone
+	// cannot either: a nearly empty well has few blobs and is perfectly
+	// countable. The average share of the well per blob is the thing.
+	//
+	// The minimum coverage is what stops a single roomy colony in an otherwise
+	// empty well - one blob, so a high share - from being called confluent.
+	out = newArray(coverage.length);
+	if(minCoverage <= 0 || maxBlobShare <= 0) return out;
+	for(c = 0; c < coverage.length; c++){
+		if(coverage[c] < minCoverage) continue;
+		d = blobs[c];
+		if(d < 1) d = 1;        // covered, but nothing resolved in it at all
+		share = coverage[c] / d;
+		if(share > maxBlobShare) out[c] = 1;
+	}
 	return out;
 }
 
@@ -804,10 +873,10 @@ function coiMarkColonies(counts, streaks){
 		if(i >= counts.length) return;     // guard: v2 indexed blind
 		roiManager("Select", i);
 		if(i < streaks.length && streaks[i] == 2){
-			// Too dense to resolve into colonies. Orange, and distinct from
-			// magenta, because the operator's response is different: magenta
-			// means the tool threw away something that was not a colony, orange
-			// means it refused to guess at something that was.
+			// In a well the counter refused. Orange, and distinct from magenta,
+			// because the operator's response differs: magenta means the tool
+			// threw away something that was not a colony, orange means it
+			// refused to guess at something that was.
 			roiManager("Rename", "#");
 			roiManager("Set Color", "orange");
 		} else if(i < streaks.length && streaks[i] == 1){

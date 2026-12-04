@@ -89,6 +89,14 @@ total resting on one or two small particles is worth a second look**: if what
 set the scale was not really a colony, every clump estimate inherits the
 mistake.
 
+Colony size is not uniform across a crowded plate: colonies with room grow
+large, crowded ones stay small. One mean for the whole plate is then wrong in
+both directions — clumps in the crowded middle are divided by an inflated mean
+and read low, clumps at the sparse edge read high. The default **local** mode
+divides the plate into a grid and takes a typical colony from each part
+separately, falling back to the plate mean where a cell holds too few colonies
+to trust.
+
 Two rules that 2beta applied invisibly are now choices in the dialog:
 
 - **Clump estimate.** 2beta divided a clump by a *larger than typical* colony

@@ -140,6 +140,11 @@ function coiRequireIJ(minimum){
 function coiKeepWhereZero(values, flags){
 	// The entries of `values` whose matching flag is 0. Used to drop the rim
 	// reflections before counting, so they cannot set the colony scale.
+	//
+	// An empty `values` stays empty: callers pass one when the quantity is not
+	// in use at all, such as the local colony scale under the other clump
+	// modes, and indexing it would be an error rather than a no-op.
+	if(values.length == 0) return newArray(0);
 	keep = 0;
 	for(i = 0; i < flags.length; i++) if(flags[i] == 0) keep++;
 	out = newArray(keep);
@@ -455,6 +460,64 @@ function coiOpenAway(iterations){
 // particle much larger than that is a clump, and its area is divided by a
 // typical colony area to estimate how many colonies it holds.
 
+function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
+                            cellsAcross, minPerCell, ox, oy, w, h){
+	// A typical colony area FOR EACH PARTICLE, taken from the round colonies in
+	// its own part of the plate rather than from the whole plate at once.
+	//
+	// Colony size is not uniform: colonies with room grow large, crowded ones
+	// stay small, so a dense plate has a size gradient across it. One mean for
+	// the whole plate is then wrong in both directions - clumps in the crowded
+	// middle are divided by an inflated mean and read low, clumps out at the
+	// sparse edge are divided by a deflated mean and read high.
+	//
+	// The plate is divided into a coarse grid and each cell gets the mean area
+	// of the round colonies in it. A cell with too few to be trustworthy falls
+	// back to the whole-plate mean, so a sparse corner cannot invent a scale
+	// from one particle.
+	n = areas.length;
+	out = newArray(n);
+	if(n == 0) return out;
+	if(cellsAcross < 1) cellsAcross = 1;
+
+	cells = cellsAcross * cellsAcross;
+	sums  = newArray(cells);
+	counts = newArray(cells);
+
+	globalSum = 0;
+	globalN   = 0;
+
+	for(i = 0; i < n; i++){
+		if(circs[i] <= minMeanCirc) continue;        // not a single colony
+		globalSum += areas[i];
+		globalN++;
+		c = coiCellIndex(xs[i], ys[i], cellsAcross, ox, oy, w, h);
+		sums[c]   += areas[i];
+		counts[c] += 1;
+	}
+
+	globalMean = 0;
+	if(globalN > 0) globalMean = globalSum / globalN;
+
+	for(i = 0; i < n; i++){
+		c = coiCellIndex(xs[i], ys[i], cellsAcross, ox, oy, w, h);
+		if(counts[c] >= minPerCell) out[i] = sums[c] / counts[c];
+		else                        out[i] = globalMean;
+	}
+	return out;
+}
+
+function coiCellIndex(x, y, cellsAcross, ox, oy, w, h){
+	// Which grid cell a point falls in, clamped to the grid.
+	if(w <= 0 || h <= 0) return 0;
+	cx = floor((x - ox) / w * cellsAcross);
+	cy = floor((y - oy) / h * cellsAcross);
+	if(cx < 0) cx = 0;  if(cx >= cellsAcross) cx = cellsAcross - 1;
+	if(cy < 0) cy = 0;  if(cy >= cellsAcross) cy = cellsAcross - 1;
+	return cy * cellsAcross + cx;
+}
+
+
 var COI_SCALE_N    = 0;   // how many particles set the scale, last call
 var COI_SCALE_MIN  = 0;   // smallest of them
 var COI_SCALE_MEAN = 0;   // their mean area
@@ -478,7 +541,7 @@ var COI_SCALE_MAX  = 0;   // largest of them
 //           operator set, so it is taken at face value.
 
 function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect,
-                          clumpMode, dropBelowSmallest){
+                          clumpMode, dropBelowSmallest, localScales){
 	out = newArray(areas.length);          // zeros
 	COI_SCALE_N = 0; COI_SCALE_MIN = 0; COI_SCALE_MEAN = 0; COI_SCALE_MAX = 0;
 	if(areas.length == 0) return out;
@@ -516,6 +579,11 @@ function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect,
 		out[i] = 1;
 		if(circs[i] >= minMeanCirc){
 			out[i] = 1;                    // round: one colony
+		} else if(clumpMode == "local"){
+			// A typical colony where THIS particle is, not across the plate.
+			scale = aMean;
+			if(i < localScales.length && localScales[i] > 0) scale = localScales[i];
+			out[i] = round(areas[i] / scale);
 		} else if(clumpMode == "typical"){
 			out[i] = round(areas[i] / aMean);
 		} else {

@@ -62,8 +62,17 @@ Dialog.create("CIRCUS " + coiVersion());
 	// larger-than-typical colony and subtracted a standard deviation first,
 	// which is why a blob plainly holding four came out as 2.
 	Dialog.addChoice("Estimate clumps by dividing by:",
-	                 newArray("typical colony area", "large colony area (2beta)"),
-	                 coiRecall("circus.clump", "typical colony area"));
+	                 newArray("local colony area", "typical colony area",
+	                          "large colony area (2beta)"),
+	                 coiRecall("circus.clump", "local colony area"));
+	// Colony size varies across a crowded plate - roomy edges grow large
+	// colonies, the crowded middle small ones - so one mean for the whole plate
+	// reads clumps low in the middle and high at the edge. "local" takes the
+	// typical colony from each part of the plate separately.
+	Dialog.addNumber("   local: grid cells across the plate:",
+	                 coiRecallNum("circus.cells", 4));
+	Dialog.addNumber("   local: colonies needed per cell:",
+	                 coiRecallNum("circus.percell", 5));
 
 	// v2 silently applied a SECOND size filter: anything not round and smaller
 	// than the smallest round colony was dropped, whatever Min Size said.
@@ -108,9 +117,12 @@ minCirc    = Dialog.getNumber();
 maxAspect  = Dialog.getNumber();
 meanCirc   = Dialog.getNumber();
 clumpPick  = Dialog.getChoice();
+gridCells  = Dialog.getNumber();
+perCell    = Dialog.getNumber();
 dropSmall  = Dialog.getCheckbox();
 clumpMode  = "typical";
 if(startsWith(clumpPick, "large")) clumpMode = "large";
+if(startsWith(clumpPick, "local")) clumpMode = "local";
 openIters  = Dialog.getNumber();
 rimReject  = Dialog.getCheckbox();
 rimElong   = Dialog.getNumber();
@@ -128,6 +140,8 @@ coiPrefSet("circus.mincirc", minCirc);
 coiPrefSet("circus.maxaspect", maxAspect);
 coiPrefSet("circus.meancirc", meanCirc);
 coiPrefSet("circus.clump", clumpPick);
+coiPrefSet("circus.cells", gridCells);
+coiPrefSet("circus.percell", perCell);
 coiPrefSet("circus.dropsmall", dropSmall);
 coiPrefSet("circus.open", openIters);
 coiPrefSet("circus.rimreject", rimReject);
@@ -296,26 +310,38 @@ for(n = 0; n < list.length; n++){
 			areas   = coiResultsColumn("Area");
 			circs   = coiResultsColumn("Circ.");
 			aspects = coiResultsColumn("AR");
+			partX   = coiResultsColumn("X");
+			partY   = coiResultsColumn("Y");
+
+			// A typical colony area for each particle's own part of the plate.
+			// Empty unless "local" is chosen, and ignored by the other modes.
+			localScale = newArray(0);
+			if(clumpMode == "local"){
+				localScale = coiLocalColonyAreas(areas, circs, partX, partY, meanCirc,
+				                                 gridCells, perCell,
+				                                 plateX, plateY, plateW, plateH);
+			}
 
 			// Reflections are removed BEFORE counting, so they cannot set the
 			// scale that every clump estimate is divided by. That was how an
 			// empty plate came out as dozens of colonies.
 			streaks = newArray(nResults);
 			if(rimReject){
-				streaks = coiFlagRimStreaks(coiResultsColumn("X"), coiResultsColumn("Y"),
+				streaks = coiFlagRimStreaks(partX, partY,
 				                            aspects, coiResultsColumn("Angle"),
 				                            plateX + plateW / 2, plateY + plateH / 2,
 				                            plateW / 2, 0.8, rimElong, rimTol);
 				kept = coiCountColonies(coiKeepWhereZero(areas, streaks),
 				                        coiKeepWhereZero(circs, streaks),
 				                        coiKeepWhereZero(aspects, streaks),
-				                        meanCirc, maxAspect, clumpMode, dropSmall);
+				                        meanCirc, maxAspect, clumpMode, dropSmall,
+				                        coiKeepWhereZero(localScale, streaks));
 				// Back into their original positions, so the labels line up
 				// with the ROI manager.
 				counts = coiScatterWhereZero(kept, streaks);
 			} else {
 				counts = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect,
-				                          clumpMode, dropSmall);
+				                          clumpMode, dropSmall, localScale);
 			}
 			nStreaks = coiSum(streaks);
 			total   = coiSum(counts);

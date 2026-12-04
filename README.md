@@ -88,7 +88,7 @@ Threshold window and the ROI Manager all stay usable while it is up.
 
 ```
 1  put the grid on the array      tick "redraw" to move the preview
-2  define the smallest colony     drag an oval; once per batch
+2  define the smallest colony     OK keeps it; drag an oval to change
 3  set the threshold              carries to the next plate
 4  correct it by hand             optional
 5  check it, then choose          continue / redo / save and exit
@@ -137,9 +137,20 @@ Row labels run A to P, so at most 16 rows and 26 columns.
 
 **You tell it what a colony is; it does not guess.** The *smallest colony* size
 is the single most important setting, and the easiest to get wrong by typing.
-Tick **Set that by drawing round a colony on the first plate** and drag an oval
-over the smallest thing you would call a colony — one drag per batch, and a
-direct measurement instead of a guess.
+Step 2 of the panel offers it on **every plate**: OK or Enter keeps the current
+figure, or drag an oval over the smallest thing you would call a colony on that
+plate and it is measured directly.
+
+Colony size varies from plate to plate as much as it does across one, so a
+batch mixing a sparse plate with a confluent one should not share a figure
+measured on whichever came first. Where nothing has changed the step costs one
+keypress.
+
+**If colonies you can see are not being counted, this is the first thing to
+check — it is an *area*, not a diameter.** A colony 25 px across is about 490
+px of area and passes a 300 px minimum; one 15 px across is about 175 and is
+dropped silently. After that, look at Open iterations, which erodes away
+anything narrower than roughly twice its setting.
 
 That one number does two jobs: anything smaller is not a colony and counts
 nothing, and nothing smaller can contribute to the colony *scale*.

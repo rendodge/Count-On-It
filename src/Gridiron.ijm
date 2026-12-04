@@ -98,9 +98,10 @@ Dialog.create("GRIDIRON " + coiVersion());
 	// plates. A colony on these plates runs 500-2500 px of area.
 	Dialog.addNumber("Smallest colony (px of area):",
 	                 coiRecallNum("grid.minsize", 300));
-	// Better than typing it: draw round the smallest colony on the first plate
-	// and let the tool measure it. One drag per batch.
-	Dialog.addCheckbox("Set that by drawing round a colony on the first plate",
+	// Better than typing it: draw round the smallest colony and let the tool
+	// measure it. Offered on every plate, with OK alone keeping the current
+	// figure, so it costs one keypress where nothing has changed.
+	Dialog.addCheckbox("Check it on each plate by drawing round a colony",
 	                   coiRecallNum("grid.bysize", 1));
 	Dialog.addNumber("Min circularity:", coiRecallNum("grid.mincirc", 0.5));
 	Dialog.addNumber("Max aspect ratio:", coiRecallNum("grid.maxaspect", 2.5));
@@ -343,13 +344,18 @@ for(n = 0; n < list.length; n++){
 		getDimensions(gw, gh, gch, gsl, gfr);
 		gridW = gw;  gridH = gh;
 
-		// --- 1b. what a colony is, once per batch --------------------------
+		// --- 1b. what a colony is -------------------------------------------
 		// Typing a pixel area is guesswork, and getting it wrong is what made
 		// every other number wrong: too small and plate-rim debris passes the
 		// filter AND sets the colony scale. Drawing round the smallest colony
-		// takes one drag and is a direct measurement.
+		// is a direct measurement.
+		//
+		// Offered on EVERY plate, not just the first: colony size varies from
+		// plate to plate as much as it does across one, and a batch that mixes
+		// a sparse plate with a confluent one should not share a figure
+		// measured on whichever happened to come first. OK alone keeps it, so
+		// the cost of the step on an unchanged plate is one keypress.
 		if(sizeByEye){
-			sizeByEye = false;                 // first plate only
 			minSize = colonyPanel(minSize);
 			coiPrefSet("grid.minsize", minSize);
 		}
@@ -702,8 +708,12 @@ function gridPanel(label){
 }
 
 function colonyPanel(current){
-	// Step 2, once per batch. Drag an oval over the smallest colony; its area
-	// becomes the minimum. OK with nothing selected keeps the current value.
+	// Step 2, on every plate. Drag an oval over the smallest colony and its
+	// area becomes the minimum; OK with nothing drawn keeps what is there.
+	//
+	// The selection is cleared on entry precisely so that OK alone is the
+	// "unchanged" answer - otherwise a selection left over from the previous
+	// step would be measured and silently become the new minimum.
 	run("Select None");
 	setTool("oval");
 	area = current;
@@ -711,11 +721,12 @@ function colonyPanel(current){
 	again = true;
 	while(again){
 		coiPanelOpen("GRIDIRON", 2, 5, "Define the smallest colony",
-		    "Drag an oval over the SMALLEST thing you would\n" +
-		    "call a colony on this plate.\n \n" +
+		    "Currently " + d2s(area, 0) + " px of area.\n" +
+		    "OK or Enter keeps it.\n \n" +
+		    "To change it, drag an oval over the SMALLEST\n" +
+		    "thing you would call a colony on THIS plate.\n \n" +
 		    "Everything below it is debris: not counted, and\n" +
-		    "not allowed to set the colony scale.\n \n" +
-		    "Currently " + d2s(area, 0) + " px. Set once for the whole batch.");
+		    "not allowed to set the colony scale.");
 		Dialog.addCheckbox("Measure again", false);
 		Dialog.show();
 		again = Dialog.getCheckbox();

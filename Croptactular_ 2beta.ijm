@@ -211,27 +211,54 @@ function straighten(){
 		setTool("line");
 		angle=0;
 		lastangle=0;
-		
+
+		// Seed the return values BEFORE the loop.  They used to be assigned only
+		// inside the rotation branch below, so a line that was already level
+		// (angle 0/90/180), or a SPACE press after clicking off the line, reached
+		// the return statement with xx1..yy2 undefined and aborted the macro.
+		if(selectionType()==5){
+			getLine(xx1, yy1, xx2, yy2, lineWidth);
+		} else {
+			xx1=0; yy1=0; xx2=getWidth(); yy2=0; lineWidth=1;
+		}
+
 		while(IJ.getToolName()=="line"){
-			      if(selectionType()==5){
+			      // SPACE and SHIFT are handled whether or not a line is currently
+			      // drawn.  Previously both sat inside the selectionType()==5 test,
+			      // so a stray click that cleared the selection trapped the user
+			      // here with no way to advance.
+			      if(isKeyDown("space")==true){
+			      	setTool("rectangle");
+			      	while(isKeyDown("space")){wait(20);}   // release before gridselect sees it
+			      }
+			      else if(isKeyDown("shift")==true){addNotes();}
+			      else if(selectionType()==5){
 			      getLine(x1, y1, x2, y2, lineWidth);
 			      angle = getAngle(x1, y1, x2, y2);
 
+			      // getAngle() returns 0-360, so the same plate edge reads 1.7 deg when
+			      // drawn left-to-right and 181.7 deg when drawn right-to-left. Fold the
+			      // angle onto the nearest horizontal so the drag direction stops
+			      // mattering - without this a backwards line rotates the plate upside
+			      // down. 180 now folds to 0 (skipped) and 270 to -90, so the vertical
+			      // and already-level cases below stay consistent either way round.
+			      if((angle>90)&&(angle<270)){ angle = angle-180; }
+			      else if(angle>=270){ angle = angle-360; }
+
 			      getCursorLoc(x, y, z, modifiers);
-			      if((isKeyDown("space")==true)&&(selectionType()==5)){setTool("rectangle");wait(1000);}
-			      if(isKeyDown("shift")==true){addNotes();}
-			      if(((angle!=180)&(angle!=0)&(angle!=90))&(modifiers!=16)){
-			      	getLine(xx1, yy1, xx2, yy2, lineWidth);	
+			      if(((angle!=0)&(abs(angle)!=90))&(modifiers!=16)){
+			      	getLine(xx1, yy1, xx2, yy2, lineWidth);
 			      	lastline=newArray(xx1, yy1, xx2, yy2, lineWidth);
 			      	lastangle = angle;
-			 
-			  		run("Rotate... ", "angle=angle interpolation=None enlarge");
+
+			  		run("Rotate... ", "angle="+angle+" interpolation=None enlarge");
 			  		wait(100);
 			  		makeLine(xx1, yy1, xx2, yy1);
 
 			     	}
-			               
-		}}
+			      }
+			      wait(20);   // yield; this loop used to spin flat out
+		}
 		return newArray(xx1, yy1, xx2, yy2, lastangle);
 		}
 
@@ -279,24 +306,49 @@ function straighten(){
   
 function gridselect(rectBounds) {
 
-//if there is no selection user makes one
+// Bounds the grid was last drawn for.  Start impossible so the first valid
+// rectangle always draws.
+lastX=-1; lastY=-1; lastW=-1; lastH=-1;
+settleMs=300;   // how long the rectangle must hold still before the grid redraws
+
 while(IJ.getToolName()=="rectangle"){
-					getCursorLoc(x, y, z, modifiers);
-					//print(x, y, z, modifiers);
-					
-//make a new grid if there is a selection AND the user is not currently holding the mouse AND the current selection is different than the prev selection
-			if((selectionType()==0)&(modifiers!=16)&(modifiers!=48)&(modifiers!=32)){
-					getSelectionBounds(x2, y2, width2, height2);
-						if(((((rectBounds[0]==x2)&(rectBounds[1]==y2)&(rectBounds[2]==width2)&(rectBounds[3]==height2))==false)&((width2*height2)!=0))){
-						rectBounds=makegrid();	
-						makeRectangle(rectBounds[0], rectBounds[1], rectBounds[2], rectBounds[3]);
+					// SPACE/SHIFT first.  SPACE still needs a rectangle to advance -
+					// the caller crops to it - but now says so instead of silently
+					// ignoring the key.
+					if(isKeyDown("space")==true){
+						if(selectionType()==0){
+							setTool("line");
+							while(isKeyDown("space")){wait(20);}   // release before straighten sees it
+						} else {
+							showStatus("Draw a crop rectangle before pressing SPACE");
 						}
-					
 					}
-					if((isKeyDown("space")==true)&&(selectionType()==0)){setTool("line");wait(100);}
-					if(isKeyDown("shift")==true){addNotes();}}
-					
-					//rectBounds=rectBounds;
+					else if(isKeyDown("shift")==true){addNotes();}
+					else if(selectionType()==0){
+						getSelectionBounds(x2, y2, width2, height2);
+						changed = ((x2!=lastX)|(y2!=lastY)|(width2!=lastW)|(height2!=lastH));
+
+						if(changed&((width2*height2)!=0)){
+							// The old test asked getCursorLoc() whether a mouse button was
+							// down.  Those flags only refresh on a new mouse event over the
+							// canvas, so after releasing the button INSIDE the rectangle they
+							// stayed stale at 16 and the grid did not redraw until the pointer
+							// was moved out of the box.  Instead, wait for the rectangle to
+							// stop changing: that is true the moment the drag ends, wherever
+							// the pointer is, and false while the drag is still in progress,
+							// so an active drag is not interrupted.
+							wait(settleMs);
+							getSelectionBounds(x3, y3, width3, height3);
+							if((x3==x2)&(y3==y2)&(width3==width2)&(height3==height2)){
+								rectBounds=makegrid();
+								makeRectangle(rectBounds[0], rectBounds[1], rectBounds[2], rectBounds[3]);
+								getSelectionBounds(lastX, lastY, lastW, lastH);
+							}
+						}
+					}
+					wait(20);   // yield; this loop used to spin flat out
+					}
+
 		return rectBounds;
 }
 

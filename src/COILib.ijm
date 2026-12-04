@@ -1,0 +1,344 @@
+// =============================================================================
+// COILib - shared library for the COUNT ON-IT suite
+// Ren Dodge, Ludington Lab
+//
+// This file is never shipped on its own. build.py inlines it into each tool, so
+// every distributed .ijm is a single self-contained file while there is still
+// only one definition of each helper here in source.
+//
+// Why a build step: IJ1 has no include mechanism. run("Install...") does not
+// expose functions to a running macro, and macros/Library.txt would have to be
+// installed separately on every machine. Both were tested and rejected.
+//
+// HOUSE RULE, and the reason most of the v2 bugs existed:
+//   NEVER put a bare variable name inside a run() options string.
+//   IJ1 passes it literally; the command then falls back to a remembered value
+//   and carries on silently. Always concatenate:
+//       run("Rotate... ", "angle=" + angle + " interpolation=None");
+//   build.py fails the build if it finds a bare identifier in an options string.
+// =============================================================================
+
+
+// ----------------------------------------------------------------- metadata --
+
+function coiVersion(){
+	return "3.0.0";
+}
+
+function coiStamp(){
+	// Sortable timestamp for filenames and CSV rows.
+	getDateAndTime(year, month, dow, day, hour, min, sec, msec);
+	return "" + year + "-" + IJ.pad(month+1,2) + "-" + IJ.pad(day,2)
+	          + " " + IJ.pad(hour,2) + ":" + IJ.pad(min,2) + ":" + IJ.pad(sec,2);
+}
+
+
+// -------------------------------------------------------------- preferences --
+// Settings survive a Fiji restart, so the 8 x 12 / gap / border values do not
+// have to be retyped every launch. Keys are namespaced under "coi.".
+
+function coiPrefGet(key, dflt){
+	return call("ij.Prefs.get", "coi." + key, "" + dflt);
+}
+
+function coiPrefGetNum(key, dflt){
+	v = parseFloat(coiPrefGet(key, dflt));
+	if(isNaN(v)) v = dflt;
+	return v;
+}
+
+function coiPrefSet(key, value){
+	call("ij.Prefs.set", "coi." + key, "" + value);
+}
+
+
+// --------------------------------------------------------------- file lists --
+// One extension list for the whole suite, and ONE pass over it. v2 counted
+// matching files in one pass and copied them in a second pass with a different
+// extension list, so .png and .tiff files sized the array but were never put in
+// it, leaving empty slots that were later handed to open().
+
+function coiImageExtensions(){
+	return newArray(".jpg", ".jpeg", ".tif", ".tiff", ".png", ".gif", ".bmp");
+}
+
+function coiIsImage(name){
+	lower = toLowerCase(name);
+	exts = coiImageExtensions();
+	for(i = 0; i < exts.length; i++){
+		if(endsWith(lower, exts[i])) return true;
+	}
+	return false;
+}
+
+function coiImageList(dir){
+	raw = getFileList(dir);
+	out = newArray(0);
+	for(i = 0; i < raw.length; i++){
+		if(coiIsImage(raw[i])) out = Array.concat(out, raw[i]);
+	}
+	return out;
+}
+
+function coiDirPath(path){
+	// Normalise a folder typed or browsed into a dialog field. getDirectory()
+	// returns a trailing separator; a text field does not, and without one
+	// dir + filename silently concatenates into nonsense.
+	path = String.trim(path);
+	if(path == "") return "";
+	if(!endsWith(path, File.separator)) path = path + File.separator;
+	return path;
+}
+
+function coiEnsureDir(path){
+	if(!File.exists(path)) File.makeDirectory(path);
+	return path;
+}
+
+
+// ------------------------------------------------------------ array helpers --
+
+function coiIndexOf(arr, term){
+	// Returns -1 when absent. v2's ArrayIndex returned 0, which is
+	// indistinguishable from a genuine hit at index 0.
+	for(i = 0; i < arr.length; i++){
+		if(arr[i] == term) return i;
+	}
+	return -1;
+}
+
+function coiSum(arr){
+	s = 0;
+	for(i = 0; i < arr.length; i++) s += arr[i];
+	return s;
+}
+
+function coiMean(arr){
+	if(arr.length == 0) return NaN;
+	return coiSum(arr) / arr.length;
+}
+
+function coiResultsColumn(columnTitle){
+	a = newArray(nResults);
+	for(i = 0; i < nResults; i++) a[i] = getResult(columnTitle, i);
+	return a;
+}
+
+
+// -------------------------------------------------------------- angle maths --
+
+function coiLineAngle(x1, y1, x2, y2){
+	// Angle of a line above the horizontal, 0-360.
+	dx = x2 - x1;
+	dy = y1 - y2;
+	if(dx != 0) a = atan(dy / dx);
+	else {
+		if(dy >= 0) a = PI / 2;
+		else a = -PI / 2;
+	}
+	a = (180 / PI) * a;
+	if(dx >= 0 && dy >= 0) q = 0;
+	else if(dx < 0) q = 2;
+	else q = 3;
+	if(q == 2) a = a + 180.0;
+	else if(q == 3) a = a + 360.0;
+	return a;
+}
+
+function coiLineLength(x1, y1, x2, y2){
+	return sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
+}
+
+function coiFlattenLine(x1, y1, x2, y2){
+	// The reference line laid flat and ALWAYS left-to-right, keeping its length.
+	// Croptactular treats the direction a line is drawn in as meaningful -
+	// drawing right-to-left is how you ask for a 180 flip - so the line left on
+	// screen after a rotation has to read as angle 0, or it asks for the same
+	// rotation again on the next poll and the image turns for ever.
+	//
+	// It is built from the LENGTH, not from x1 and x2. An earlier version
+	// returned (x1,y1)-(x2,y1), which for a vertical line (x1 == x2) is a
+	// zero-length line - and coiLineAngle reports 90 for that, because dx is 0
+	// and it takes the PI/2 branch. So an upward vertical line rotated 90,
+	// flattened to nothing, read as 90 again, and span.
+	// Anchored at the leftmost end so the flattened line stays roughly where it
+	// was drawn rather than jumping to one side.
+	len = coiLineLength(x1, y1, x2, y2);
+	if(len < 1) len = 1;
+	left = minOf(x1, x2);
+	return newArray(left, y1, left + len, y1);
+}
+
+function coiNormalizeAngle(a){
+	// NOTE: not used by Croptactular, where line direction is deliberately
+	// meaningful. Kept for the counters, which may want a levelling-only rule.
+	// Fold onto the nearest horizontal, so the direction the reference line was
+	// drawn in stops mattering. The same plate edge reads 1.7 deg left-to-right
+	// and 181.7 deg right-to-left; without this the second one turns the plate
+	// upside down.
+	if((a > 90) && (a < 270)) a = a - 180;
+	else if(a >= 270) a = a - 360;
+	return a;
+}
+
+
+// --------------------------------------------------------- the receipt table --
+// A live table the operator watches while a batch runs. Fixed column order so
+// the tools all look the same and the columns can be read back reliably.
+//
+// CURRENTLY UNUSED. Croptactular reports through showStatus() instead, because
+// a window that opens on every run is a window the operator has to close. Kept
+// pending the same decision for Circus and Gridiron - if they also use the
+// status bar, delete this whole section rather than shipping it dead.
+
+function coiLogOpen(title){
+	Table.create(title);
+	Table.setLocationAndSize(screenWidth * 0.55, 40, screenWidth * 0.44, screenHeight * 0.3);
+	return title;
+}
+
+function coiLogNext(title){
+	// Index of the next free row.
+	selectWindow(title);
+	return Table.size;
+}
+
+function coiLogSay(title, message){
+	// Row 0 is a sticky banner telling the operator what to do next.
+	selectWindow(title);
+	Table.set("Image", 0, "COUNT ON-IT " + coiVersion());
+	Table.set("Status", 0, message);
+	Table.update;
+}
+
+function coiLogRow(title, row, image, status){
+	selectWindow(title);
+	Table.set("Image", row, image);
+	Table.set("Status", row, status);
+	Table.update;
+}
+
+function coiLogField(title, row, column, value){
+	selectWindow(title);
+	Table.set(column, row, value);
+	Table.update;
+}
+
+
+// ---------------------------------------------------------------- CSV output --
+// Appended row by row rather than written at the end, so a batch that dies
+// half way still leaves the work it completed.
+
+function coiCsvEscape(s){
+	s = "" + s;
+	if(indexOf(s, ",") >= 0 || indexOf(s, "\"") >= 0){
+		s = replace(s, "\"", "\"\"");
+		s = "\"" + s + "\"";
+	}
+	return s;
+}
+
+function coiCsvStart(path, header){
+	if(File.exists(path)) dummy = File.delete(path);
+	File.append(header, path);
+}
+
+function coiCsvAppend(path, row){
+	File.append(row, path);
+}
+
+
+// ------------------------------------------------------------- image prep --
+
+function coiResizeLongEdge(target){
+	// Scale so the long edge is `target` px, keeping aspect, and put the image
+	// landscape. v2 passed "height=hh" with hh as a bare name, so this never ran.
+	getDimensions(w, h, ch, sl, fr);
+	if(w >= h){
+		newW = target;
+		newH = round(target * h / w);
+	} else {
+		newW = round(target * w / h);
+		newH = target;
+	}
+	run("Size...", "width=" + newW + " height=" + newH + " depth=1 average interpolation=Bilinear");
+	if(newH > newW) run("Rotate 90 Degrees Right");
+}
+
+function coiSelectChannel(channel){
+	// channel: grays | red | green | blue
+	if(channel == "grays"){
+		if(bitDepth() == 24) run("8-bit");
+		return "grays";
+	}
+	if(bitDepth() == 24){
+		title = getTitle();
+		run("Split Channels");
+		keep = title + " (" + channel + ")";
+		list = getList("image.titles");
+		for(i = 0; i < list.length; i++){
+			if(list[i] != keep){ selectWindow(list[i]); close(); }
+		}
+		selectWindow(keep);
+		rename(title);
+	}
+	return channel;
+}
+
+
+// ------------------------------------------------- interactive grid overlay --
+// Draws the well grid inside the current rectangular selection. Shared by the
+// cropper and the grid counter so the geometry only exists once.
+
+function coiDrawGrid(rows, cols, gap, border, colour){
+	Overlay.remove;
+	getSelectionBounds(ox, oy, ow, oh);
+	run("Overlay Options...", "stroke=" + colour + " width=3 fill=none");
+
+	w = ow / cols;
+	h = oh / rows;
+
+	for(j = 0; j < rows; j++){
+		for(i = 0; i < cols; i++){
+			x = ox + w * i;
+			y = oy + h * j;
+
+			// Outer edges take the border inset, inner edges take half the gap.
+			if(i == 0){ x0 = x + border; wid = w - border - gap / 2; }
+			else if(i == cols - 1){ x0 = x + gap / 2; wid = w - border - gap / 2; }
+			else { x0 = x + gap / 2; wid = w - gap; }
+
+			if(j == 0){ y0 = y + border; hei = h - border - gap / 2; }
+			else if(j == rows - 1){ y0 = y + gap / 2; hei = h - border - gap / 2; }
+			else { y0 = y + gap / 2; hei = h - gap; }
+
+			makeRectangle(x0, y0, wid, hei);
+			run("Add Selection...");
+		}
+	}
+	run("Select None");
+	makeRectangle(ox, oy, ow, oh);
+	return newArray(ox, oy, ow, oh);
+}
+
+function coiWellLabel(row, col){
+	// 0-based row/col -> A1, B7, ...
+	letters = "ABCDEFGHIJKLMNOP";
+	return substring(letters, row, row + 1) + (col + 1);
+}
+
+
+// -------------------------------------------------- interaction primitives --
+// The step loops poll for SPACE to commit and SHIFT to add a note. Enter cannot
+// be used: IJ1's isKeyDown() accepts only alt/shift/space/control and raises
+// "Invalid key" for anything else. A non-blocking dialog would give Enter, but
+// was tried and rejected as worse to use.
+//
+// Two rules these loops keep, which v2 broke: test the keys OUTSIDE any
+// `if(selectionType()==...)` guard, so clicking the selection away cannot trap
+// the operator; and wait(20) each turn rather than spinning flat out.
+
+function coiAwaitKeyRelease(key){
+	while(isKeyDown(key)) wait(20);
+}
+

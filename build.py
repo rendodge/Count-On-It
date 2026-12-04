@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""
+Build the COUNT ON-IT suite.
+
+IJ1 has no include mechanism, so each tool in src/ carries a //@@COILIB@@ marker
+and this script splices src/COILib.ijm in at that point.  The result is a single
+self-contained .ijm per tool: one file to drop in Fiji's plugins folder, while
+there is still only one copy of each helper in source.
+
+It also lints for the bug class that caused most of the v2 defects: a bare
+variable name used as a value inside a run() options string.  IJ1 does not
+substitute variables there.  It passes the name through literally, the command
+falls back to a remembered value, and nothing is reported.  That is why
+Croptactular rotated every image by 15 degrees instead of the measured angle,
+and why resize() never resized.
+
+Usage:
+    python3 build.py              # build into dist/ and lint
+    python3 build.py --install    # ... and copy into Fiji's plugins folder
+    python3 build.py --lint-only  # check source without writing anything
+"""
+
+import argparse
+import re
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SRC = HERE / "src"
+DIST = HERE / "dist"
+FIJI = Path("/Applications/Fiji.app/plugins/Count-On-It")
+
+LIB = "COILib.ijm"
+MARKER = "//@@COILIB@@"
+
+# ImageJ shows a plugins-folder macro under its filename with underscores turned
+# into spaces, so Croptactular.ijm is built as Croptactular_.ijm.
+def built_name(stem: str) -> str:
+    return f"{stem}_.ijm"
+
+
+# ------------------------------------------------------------------ linting --
+
+# Values that are legitimately bare words in an ImageJ options string.  Kept
+# short on purpose: the real test below is whether the word is a variable in
+# this same file, which is far more precise than trying to enumerate every
+# ImageJ keyword.
+RUN_CALL = re.compile(r'run\s*\(\s*"(?P<cmd>[^"]*)"\s*,\s*(?P<args>.*)', re.S)
+STRING_LIT = re.compile(r'"((?:[^"\\]|\\.)*)"')
+KEY_VALUE = re.compile(r'(\w+)=([A-Za-z_]\w*)')
+
+ASSIGNMENT = re.compile(r'(?<![=!<>])\b([A-Za-z_]\w*)\s*=(?!=)')
+FUNC_PARAMS = re.compile(r'function\s+\w+\s*\(([^)]*)\)')
+# Macro functions that write their results into caller-named variables.
+OUT_PARAMS = re.compile(
+    r'\b(?:getLine|getSelectionBounds|getDimensions|getCursorLoc|getStatistics|'
+    r'getDateAndTime|getSelectionCoordinates|getMinAndMax)\s*\(([^)]*)\)'
+)
+
+
+def collect_variables(text: str) -> set:
+    """Every name that is written to anywhere in this file."""
+    names = set(ASSIGNMENT.findall(text))
+    for params in FUNC_PARAMS.findall(text):
+        names.update(p.strip() for p in params.split(",") if p.strip())
+    for params in OUT_PARAMS.findall(text):
+        names.update(p.strip() for p in params.split(",") if p.strip().isidentifier())
+    names.discard("")
+    return names
+
+
+def strip_comments(line: str) -> str:
+    return line.split("//")[0]
+
+
+FUNC_DEF = re.compile(r'^\s*function\s+([A-Za-z_]\w*)\s*\(', re.M)
+
+
+def split_args(text: str, start: int):
+    """Split the argument list of a call whose '(' is at `start`.
+
+    Returns (list_of_argument_strings, index_after_closing_paren), or None if
+    the parentheses never close. Quote- and nesting-aware.
+    """
+    depth, i, args, current, in_str = 0, start, [], "", False
+    while i < len(text):
+        c = text[i]
+        if in_str:
+            current += c
+            if c == "\\":
+                if i + 1 < len(text):
+                    current += text[i + 1]
+                    i += 1
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+            current += c
+        elif c == "(":
+            depth += 1
+            if depth > 1:
+                current += c
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                args.append(current)
+                return args, i + 1
+            current += c
+        elif c == "," and depth == 1:
+            args.append(current)
+            current = ""
+        else:
+            current += c
+        i += 1
+    return None
+
+
+def lint_nested_calls(text: str, label: str) -> list:
+    """Catch the IJ1 parsing trap this project hit in Croptactular's CSV row.
+
+    An argument to a USER-DEFINED function that BEGINS with a call to another
+    user-defined function, and then continues with '+', is parsed in numeric
+    mode. A string return then fails at run time with "Numeric return value
+    expected" — which no amount of testing the functions separately reveals,
+    because each is fine on its own. A leading "" fixes it.
+    """
+    user_funcs = set(FUNC_DEF.findall(text))
+    if not user_funcs:
+        return []
+
+    flat = "\n".join(strip_comments(l) for l in text.split("\n"))
+    problems, names = [], "|".join(sorted(map(re.escape, user_funcs), key=len, reverse=True))
+    call = re.compile(rf'\b({names})\s*\(')
+
+    for m in call.finditer(flat):
+        split = split_args(flat, m.end() - 1)
+        if not split:
+            continue
+        for arg in split[0]:
+            stripped = arg.strip()
+            inner = call.match(stripped)
+            if not inner:
+                continue
+            # Does the argument continue past that inner call with a '+'?
+            rest = split_args(stripped, inner.end() - 1)
+            if rest and "+" in stripped[rest[1]:]:
+                line = flat[: m.start()].count("\n") + 1
+                problems.append(
+                    f"{label}:{line}: {m.group(1)}(...) is passed an argument starting with "
+                    f"{inner.group(1)}(...) followed by '+'. IJ1 parses that in numeric mode and "
+                    f'fails with "Numeric return value expected". Start the argument with "" + .'
+                )
+    return problems
+
+
+def lint(text: str, label: str) -> list:
+    """Find bare variable names used as values in run() option strings."""
+    variables = collect_variables(text)
+    problems = []
+
+    for lineno, raw in enumerate(text.split("\n"), 1):
+        line = strip_comments(raw)
+        m = RUN_CALL.search(line)
+        if not m:
+            continue
+        # Only the literal chunks matter.  A value supplied by concatenation
+        # ("angle=" + a) leaves an empty value in the literal, which is correct.
+        for literal in STRING_LIT.findall(m.group("args")):
+            for key, value in KEY_VALUE.findall(literal):
+                if value in variables:
+                    problems.append(
+                        f"{label}:{lineno}: run(\"{m.group('cmd')}\", ...) passes "
+                        f"'{key}={value}' — '{value}' is a variable in this file, but IJ1 "
+                        f"sends the name literally. Use \"{key}=\" + {value} + \" ...\"."
+                    )
+    return problems
+
+
+# ----------------------------------------------------------------- building --
+
+def assemble(tool: Path, lib_text: str) -> str:
+    text = tool.read_text(encoding="utf-8")
+    if MARKER not in text:
+        raise SystemExit(f"{tool.name}: no {MARKER} marker — don't know where the library goes.")
+    banner = (
+        f"// ---------------------------------------------------------------------\n"
+        f"// {LIB} inlined by build.py — DO NOT EDIT THIS FILE.\n"
+        f"// Edit src/{LIB} and rebuild.\n"
+        f"// ---------------------------------------------------------------------\n"
+    )
+    return text.replace(MARKER, banner + lib_text, 1)
+
+
+def brace_depth(text: str) -> int:
+    depth = 0
+    for raw in text.split("\n"):
+        code = strip_comments(raw)
+        depth += code.count("{") - code.count("}")
+    return depth
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--install", action="store_true",
+                    help=f"also copy the built tools into {FIJI}")
+    ap.add_argument("--lint-only", action="store_true",
+                    help="check source, write nothing")
+    args = ap.parse_args()
+
+    lib_path = SRC / LIB
+    if not lib_path.exists():
+        sys.exit(f"missing {lib_path}")
+    lib_text = lib_path.read_text(encoding="utf-8")
+
+    tools = sorted(p for p in SRC.glob("*.ijm") if p.name != LIB)
+    if not tools:
+        sys.exit(f"no tools in {SRC}")
+
+    built, problems = {}, []
+    for tool in tools:
+        text = assemble(tool, lib_text)
+        built[tool] = text
+        problems += lint(text, tool.stem)
+        problems += lint_nested_calls(text, tool.stem)
+        depth = brace_depth(text)
+        if depth != 0:
+            problems.append(f"{tool.stem}: braces do not balance (depth {depth:+d})")
+
+    if problems:
+        print("BUILD FAILED\n")
+        for p in problems:
+            print("  " + p)
+        sys.exit(1)
+
+    print(f"lint clean — {len(tools)} tool(s), {len(lib_text.splitlines())} library lines")
+
+    if args.lint_only:
+        print("lint only; nothing written.")
+        return
+
+    DIST.mkdir(exist_ok=True)
+    for tool, text in built.items():
+        out = DIST / built_name(tool.stem)
+        out.write_text(text, encoding="utf-8")
+        print(f"  dist/{out.name}  ({len(text.splitlines())} lines)")
+
+    if args.install:
+        if not FIJI.parent.exists():
+            sys.exit(f"Fiji plugins folder not found: {FIJI.parent}")
+        FIJI.mkdir(exist_ok=True)
+        for tool in built:
+            name = built_name(tool.stem)
+            shutil.copy2(DIST / name, FIJI / name)
+            print(f"  installed {FIJI / name}")
+        print("\nFiji must be restarted, or Help > Refresh Menus, to pick up changes.")
+    else:
+        print(f"\nNot installed. Re-run with --install to copy into {FIJI}.")
+
+
+if __name__ == "__main__":
+    main()

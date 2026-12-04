@@ -161,6 +161,55 @@ check("thin scale is visible", COI_SCALE_N, 1);
 sc = coiCountColonies(newArray(300,400), newArray(0.2,0.3), newArray(1,1), 0.85, 2.5);
 check("no scale at all", COI_SCALE_N, 0);
 
+// -- reflections off the plate rim --------------------------------------------
+// Plate centre (500,500), radius 400. The rim band is the outer 80%.
+// ImageJ ellipse angles are anticlockwise from the x-axis with y upwards, so
+// at 3 o'clock the rim runs vertically (90 deg) and at 12 o'clock horizontally.
+check("tangent at 3 o'clock is vertical", d2s(coiTangentAngle(900, 500, 500, 500), 1), "90.0");
+check("tangent at 12 o'clock is horizontal", d2s(coiTangentAngle(500, 100, 500, 500), 1), "0.0");
+check("tangent at 9 o'clock is vertical", d2s(coiTangentAngle(100, 500, 500, 500), 1), "90.0");
+
+check("angle gap is undirected", d2s(coiAngleGap(10, 170), 1), "20.0");
+check("angle gap caps at 90", d2s(coiAngleGap(0, 90), 1), "90.0");
+check("angle gap of equal lines", d2s(coiAngleGap(45, 45), 1), "0.0");
+
+// One elongated streak lying along the rim at 3 o'clock, and a round colony
+// right beside it. Only the streak should be flagged.
+fx = newArray(900, 905);        // both out at the rim
+fy = newArray(500, 460);
+fa = newArray(6.0, 1.1);        // streak is elongated, colony is not
+fang = newArray(90, 90);        // both "pointing" along the tangent
+flags = coiFlagRimStreaks(fx, fy, fa, fang, 500, 500, 400, 0.8, 2.0, 25);
+check("streak along the rim is flagged", flags[0], 1);
+check("round colony on the rim is kept", flags[1], 0);
+
+// newArray(900) makes NINE HUNDRED ZEROS, not a one-element array - a single
+// numeric argument is a length in IJ1. These tests need one-element arrays.
+function arr1(v){ a = newArray(1); a[0] = v; return a; }
+
+// An elongated particle at the rim pointing ACROSS it is not a reflection.
+flags = coiFlagRimStreaks(arr1(900), arr1(500), arr1(6.0), arr1(0),
+                          500, 500, 400, 0.8, 2.0, 25);
+check("elongated but radial is kept", flags[0], 0);
+
+// The same streak in the middle of the plate is not a rim artefact.
+flags = coiFlagRimStreaks(arr1(520), arr1(500), arr1(6.0), arr1(90),
+                          500, 500, 400, 0.8, 2.0, 25);
+check("streak in the centre is kept", flags[0], 0);
+
+// Just inside the band edge, and just outside it.
+flags = coiFlagRimStreaks(arr1(500+319), arr1(500), arr1(6.0), arr1(90),
+                          500, 500, 400, 0.8, 2.0, 25);
+check("inside the rim band boundary is kept", flags[0], 0);
+flags = coiFlagRimStreaks(arr1(500+321), arr1(500), arr1(6.0), arr1(90),
+                          500, 500, 400, 0.8, 2.0, 25);
+check("outside the rim band boundary is flagged", flags[0], 1);
+
+// A streak at 12 o'clock runs horizontally.
+flags = coiFlagRimStreaks(arr1(500), arr1(100), arr1(6.0), arr1(0),
+                          500, 500, 400, 0.8, 2.0, 25);
+check("streak at the top of the plate is flagged", flags[0], 1);
+
 // -- opening away thin reflections --------------------------------------------
 // A colony and a reflection off the plate rim are equally bright, so no
 // threshold separates them. They differ in WIDTH, and an Open deletes anything
@@ -271,7 +320,7 @@ check("one round particle totals",
 zeroed = coiCountColonies(newArray(0,0), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5);
 check("zero areas stay finite", isNaN(zeroed[1]), 0);
 
-empty = newArray(0);
+empty = newArray(0);        // genuinely empty: length 0
 emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5);
 check("empty input", emptyOut.length, 0);
 

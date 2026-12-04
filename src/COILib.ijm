@@ -439,9 +439,59 @@ function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect){
 }
 
 
+// ------------------------------------------------- reflections off the rim --
+// A reflection off the plate wall and a colony sitting on the rim are the same
+// brightness and can be the same size, so neither thresholding nor a size
+// filter separates them. What separates them is ORIENTATION: a reflection is a
+// streak running ALONG the rim, while a colony is compact and points nowhere in
+// particular. So a particle is treated as a reflection when all three hold:
+//
+//   it lies in the outer band of the plate,
+//   it is elongated,
+//   and its long axis follows the local tangent.
+//
+// A round colony on the rim fails the second test and is kept, which is the
+// whole point - the rim is where the interesting colonies often are.
+
+function coiAngleGap(a, b){
+	// Smallest angle between two undirected lines, 0-90 degrees.
+	d = abs(a - b) % 180;
+	if(d > 90) d = 180 - d;
+	return d;
+}
+
+function coiTangentAngle(x, y, cx, cy){
+	// Direction of the rim at a point, in ImageJ's ellipse-angle convention
+	// (degrees anticlockwise from the x-axis, y measured upwards).
+	radial = atan2(-(y - cy), x - cx) * 180 / PI;
+	t = radial + 90;
+	while(t < 0)    t += 180;
+	while(t >= 180) t -= 180;
+	return t;
+}
+
+function coiFlagRimStreaks(xs, ys, aspects, angles, cx, cy, plateR,
+                           bandFrac, minElongation, angleTol){
+	// 1 where the particle looks like a reflection, 0 where it does not.
+	flags = newArray(xs.length);
+	for(i = 0; i < xs.length; i++){
+		dx = xs[i] - cx;
+		dy = ys[i] - cy;
+		r  = sqrt(dx * dx + dy * dy);
+
+		if(plateR <= 0)                   continue;   // nothing to measure against
+		if(r < bandFrac * plateR)         continue;   // not near the rim
+		if(aspects[i] < minElongation)    continue;   // compact: a colony
+
+		gap = coiAngleGap(angles[i], coiTangentAngle(xs[i], ys[i], cx, cy));
+		if(gap <= angleTol) flags[i] = 1;
+	}
+	return flags;
+}
+
 // ------------------------------------------------------------- the receipt --
 
-function coiMarkColonies(counts){
+function coiMarkColonies(counts, streaks){
 	// Recolour the ROIs by what the counter made of each: cyan '-' rejected,
 	// yellow '+' one colony, red '(+n)' a clump counted as n.
 	roiManager("UseNames", "true");
@@ -454,7 +504,10 @@ function coiMarkColonies(counts){
 	for(i = 0; i < roiManager("count"); i++){
 		if(i >= counts.length) return;     // guard: v2 indexed blind
 		roiManager("Select", i);
-		if(counts[i] == 0){
+		if(i < streaks.length && streaks[i] == 1){
+			roiManager("Rename", "~");            // reflection off the rim
+			roiManager("Set Color", "magenta");
+		} else if(counts[i] == 0){
 			roiManager("Rename", "-");
 			roiManager("Set Color", "cyan");
 		} else if(counts[i] == 1){

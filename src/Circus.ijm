@@ -62,12 +62,17 @@ Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addNumber("Open iterations (removes thin reflections):",
 	                 coiPrefGetNum("circus.open", 0));
 
-	// Drawing the circle exactly inside the rim on every plate is fiddly, and
-	// the rim is where the reflections are. This pulls the analysed circle in
-	// from the one you draw, by a percentage of its diameter, so the drawing
-	// can be rough and the margin is identical on every plate in the batch.
-	Dialog.addNumber("Inset the plate circle (% of diameter):",
-	                 coiPrefGetNum("circus.inset", 0));
+	// Reflections off the plate wall run ALONG the rim; a colony sitting on the
+	// rim does not point anywhere in particular. Elongated particles near the
+	// edge whose long axis follows the tangent are discarded, so rim colonies
+	// survive and rim streaks do not.
+	Dialog.addCheckbox("Discard streaks that follow the rim",
+	                   coiPrefGetNum("circus.rimreject", 1));
+	Dialog.addNumber("   streak must be this elongated:",
+	                 coiPrefGetNum("circus.rimelong", 2.0));
+	Dialog.addNumber("   within this many degrees of the rim:",
+	                 coiPrefGetNum("circus.rimtol", 25));
+
 
 	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
 	                 coiPrefGet("circus.method", "watershed"));
@@ -86,7 +91,9 @@ minCirc    = Dialog.getNumber();
 maxAspect  = Dialog.getNumber();
 meanCirc   = Dialog.getNumber();
 openIters  = Dialog.getNumber();
-insetPct   = Dialog.getNumber();
+rimReject  = Dialog.getCheckbox();
+rimElong   = Dialog.getNumber();
+rimTol     = Dialog.getNumber();
 method     = Dialog.getChoice();
 channel    = Dialog.getChoice();
 plateMM    = Dialog.getNumber();
@@ -99,7 +106,9 @@ coiPrefSet("circus.mincirc", minCirc);
 coiPrefSet("circus.maxaspect", maxAspect);
 coiPrefSet("circus.meancirc", meanCirc);
 coiPrefSet("circus.open", openIters);
-coiPrefSet("circus.inset", insetPct);
+coiPrefSet("circus.rimreject", rimReject);
+coiPrefSet("circus.rimelong", rimElong);
+coiPrefSet("circus.rimtol", rimTol);
 coiPrefSet("circus.method", method);
 coiPrefSet("circus.channel", channel);
 coiPrefSet("circus.plate", plateMM);
@@ -150,7 +159,7 @@ csv = outDir + "Circus-counts.csv";
 coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
                  "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
                  "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"
-                 + "inset_pct,scale_particles,scale_mean_area,largest_clump,notes");
+                 + "scale_particles,scale_mean_area,largest_clump,rim_streaks,notes");
 
 
 // --------------------------------------------------------------- the batch --
@@ -188,7 +197,7 @@ for(n = 0; n < list.length; n++){
 			getDimensions(iw, ih, ich, isl, ifr);
 			makeOval((iw / 2) - 0.45 * ih, 0.05 * ih, 0.9 * ih, 0.9 * ih);
 		} else {
-			makeOval(plateX, plateY, plateW, plateH);   // as drawn, not the inset
+			makeOval(plateX, plateY, plateW, plateH);
 		}
 		setTool("oval");
 		showStatus("CIRCUS " + counter + "put the circle on the plate, then OK");
@@ -197,13 +206,6 @@ for(n = 0; n < list.length; n++){
 		if(selectionType() != 1 && selectionType() != 0)
 			exit("A circular selection is needed to mark the plate.");
 		getSelectionBounds(plateX, plateY, plateW, plateH);
-
-		// The circle actually analysed. Everything downstream uses these, and
-		// the receipt draws them, so what was counted is visible on the image.
-		inset = plateW * insetPct / 200;
-		useX = plateX + inset;  useY = plateY + inset;
-		useW = plateW - 2 * inset;  useH = plateH - 2 * inset;
-		if(useW <= 0 || useH <= 0) exit("The inset is larger than the plate circle.");
 
 		// A clean copy to compose the receipt against.
 		run("Select None");
@@ -228,37 +230,67 @@ for(n = 0; n < list.length; n++){
 		setThreshold(lowCut, highCut);
 
 		// --- 4. find the particles -------------------------------------------
-		makeOval(useX, useY, useW, useH);
+		makeOval(plateX, plateY, plateW, plateH);
 		if(method == "watershed") circusWatershed();
 		else                      circusPuddle();
 
 		// --- 5. count them ----------------------------------------------------
 		biggest = 0;
+		nStreaks = 0;
 		if(nResults == 0){
 			counts = newArray(0);
+			streaks = newArray(0);
 			total  = 0;
 			notes  = "no particles found";
 		} else {
 			areas   = coiResultsColumn("Area");
 			circs   = coiResultsColumn("Circ.");
 			aspects = coiResultsColumn("AR");
-			counts  = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect);
+
+			// Reflections are removed BEFORE counting, so they cannot set the
+			// scale that every clump estimate is divided by. That was how an
+			// empty plate came out as dozens of colonies.
+			streaks = newArray(nResults);
+			if(rimReject){
+				streaks = coiFlagRimStreaks(coiResultsColumn("X"), coiResultsColumn("Y"),
+				                            aspects, coiResultsColumn("Angle"),
+				                            plateX + plateW / 2, plateY + plateH / 2,
+				                            plateW / 2, 0.8, rimElong, rimTol);
+				keep = 0;
+				for(k = 0; k < streaks.length; k++) if(streaks[k] == 0) keep++;
+				kAreas = newArray(keep); kCircs = newArray(keep); kAspects = newArray(keep);
+				j = 0;
+				for(k = 0; k < streaks.length; k++){
+					if(streaks[k] == 0){
+						kAreas[j] = areas[k]; kCircs[j] = circs[k]; kAspects[j] = aspects[k];
+						j++;
+					}
+				}
+				kept = coiCountColonies(kAreas, kCircs, kAspects, meanCirc, maxAspect);
+				// Put the kept counts back where they came from, so the overlay
+				// labels line up with the ROI manager.
+				counts = newArray(streaks.length);
+				j = 0;
+				for(k = 0; k < streaks.length; k++){
+					if(streaks[k] == 0){ counts[k] = kept[j]; j++; }
+				}
+			} else {
+				counts = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect);
+			}
+			nStreaks = coiSum(streaks);
 			total   = coiSum(counts);
 			for(k = 0; k < counts.length; k++) if(counts[k] > biggest) biggest = counts[k];
 			if(total <= 0) notes = "colonies not detected";
-			else           coiMarkColonies(counts);
+			coiMarkColonies(counts, streaks);
 		}
 
 		// --- 6. the receipt ----------------------------------------------------
 		selectWindow(title);
 		if(total > 0) roiManager("Show All");
 		run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
-		makeOval(useX, useY, useW, useH);
+		makeOval(plateX, plateY, plateW, plateH);
 		run("Overlay Options...", "stroke=black width=3 fill=none");
 		Overlay.addSelection;
-		// Calibrate against the circle as DRAWN, not the inset one: the drawn
-		// circle is the plate, and the plate is what has a known diameter in mm.
-		// Using the inset width here would scale every measurement by the inset.
 		run("Set Scale...", "distance=" + plateW + " known=" + plateMM + " unit=mm");
 		coiStampReceipt(list[n], "Colonies counted = " + total, BAND);
 
@@ -275,7 +307,9 @@ for(n = 0; n < list.length; n++){
 		// you can select it, zoom, and scroll the overlay before deciding.
 		showStatus("CIRCUS " + counter + "inspect the overlay, zoom as needed");
 		Dialog.createNonBlocking("CIRCUS  " + counter + list[n]);
-		Dialog.addMessage("Counted " + total + " colonies from " + nResults + " particles.");
+		Dialog.addMessage("Counted " + total + " colonies from " + nResults + " particles.\n" +
+		                  nStreaks + " discarded as reflections off the rim (magenta).\n" +
+		                  "Scale set by " + COI_SCALE_N + " particle(s).");
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
 		Dialog.show();
@@ -295,8 +329,9 @@ for(n = 0; n < list.length; n++){
 		      lowCut + "," + highCut + "," +
 		      coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 		      minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
-		      maxAspect + "," + meanCirc + "," + openIters + "," + insetPct + "," +
+		      maxAspect + "," + meanCirc + "," + openIters + "," +
 		      COI_SCALE_N + "," + d2s(COI_SCALE_MEAN, 1) + "," + biggest + "," +
+		      nStreaks + "," +
 		      coiCsvEscape(notes);
 		coiCsvAppend(csv, row);
 		grand = grand + total;
@@ -322,12 +357,12 @@ function circusWatershed(){
 	run("Gaussian Blur...", "sigma=2");
 	run("Make Binary");
 	coiOpenAway(openIters);
-	makeOval(useX, useY, useW, useH);
+	makeOval(plateX, plateY, plateW, plateH);
 	run("Watershed");
 	// Set here rather than once at the start, as v2 did, so the columns the
 	// counter reads are guaranteed to exist for this call.
 	run("Set Measurements...",
-	    "area center perimeter shape display redirect=None decimal=3");
+	    "area centroid center perimeter shape fit display redirect=None decimal=3");
 	// Every value here was a bare variable name in v2, so none of them reached
 	// Analyze Particles and the filter silently used remembered values.
 	run("Analyze Particles...",
@@ -352,9 +387,9 @@ function circusPuddle(){
 	getThreshold(puddleLow, puddleHigh);
 	setThreshold(puddleLow, puddleHigh);
 	run("Convert to Mask");
-	makeOval(useX, useY, useW, useH);
+	makeOval(plateX, plateY, plateW, plateH);
 	run("Set Measurements...",
-	    "area center perimeter shape display redirect=None decimal=3");
+	    "area centroid center perimeter shape fit display redirect=None decimal=3");
 	run("Analyze Particles...",
 	    "size=" + minSize + "-" + maxSize + " show=Overlay display add");
 }

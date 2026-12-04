@@ -211,6 +211,12 @@ function straightenStep(seed, status){
 		// clicking the selection away cannot trap the operator here.
 		if(isKeyDown("space")){
 			setTool("rectangle");
+			// Clear the straightening line on the way out. The return values were
+			// captured above, so nothing is lost. Without this the line stays as
+			// the active selection into the crop step - invisible on later images
+			// only because the carried-over rectangle replaces it, but plainly
+			// left behind on the first image, where there is no rectangle yet.
+			run("Select None");
 			coiAwaitKeyRelease("space");
 		}
 		else if(isKeyDown("shift")){

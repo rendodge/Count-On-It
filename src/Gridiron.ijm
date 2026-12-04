@@ -287,6 +287,16 @@ for(c = 0; c < cells; c++) wideCells[c] = "";
 
 run("Colors...", "selection=yellow");
 
+// The plate on the left, the panel and the tool windows down the right.
+// Closing these first is what makes the placement stick: ImageJ reads the
+// stored position when the window is created, so one already open would
+// simply stay where it was.
+IMAGE_WIDTH = 0.6;
+coiCloseWindow("Threshold");
+coiCloseWindow("ROI Manager");
+coiDockRight("threshold", 0.42);
+coiDockRight("manager", 0.68);
+
 seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // rectangle, carried on
 lowCut = -1; highCut = -1;
 notes  = "";
@@ -308,8 +318,7 @@ for(n = 0; n < list.length; n++){
 		open(srcDir + list[n]);
 		coiResizeLongEdge(LONG_EDGE);
 		setBatchMode("exit and display");
-		run("Maximize");
-		run("Scale to Fit");
+		coiPlaceImage(IMAGE_WIDTH);
 
 		title = getTitle();
 		notes = "";
@@ -343,13 +352,21 @@ for(n = 0; n < list.length; n++){
 			coiPrefSet("grid.minsize", minSize);
 		}
 
-		// A clean copy to compose the receipt against.
+		// Cropping changes the shape, so the window is placed again.
+		coiPlaceImage(IMAGE_WIDTH);
+
+		// A clean copy to compose the receipt against. Parked exactly behind
+		// the working image rather than left wherever ImageJ put it, which was
+		// across the middle of the screen.
 		run("Duplicate...", "title=Overlay_" + title);
 		overlayTitle = getTitle();
+		coiPlaceImage(IMAGE_WIDTH);
 		selectWindow(title);
 
 		// --- 2. channel ------------------------------------------------------
 		title = coiPickChannel(title, channel);
+		selectWindow(title);
+		coiPlaceImage(IMAGE_WIDTH);
 
 		// --- 3. threshold ----------------------------------------------------
 		selectWindow(title);

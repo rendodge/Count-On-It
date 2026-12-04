@@ -715,6 +715,26 @@ if(at >= 0) hasFish = 1;
 check("the logo has its fish", hasFish, 1);
 check("and a tail on the other side", endsWith(logo, ")))><"), 1);
 
+// -- screen layout -------------------------------------------------------------
+// coiDockRight writes a tool window's position where ImageJ will read it when
+// the window is next CREATED. The format is a single "x,y" string under
+// <key>.loc - checked against a real IJ_Prefs.txt rather than assumed, so this
+// test is the record of that format.
+coiDockRight("coitestwin", 0.5);
+docked = call("ij.Prefs.get", "coitestwin.loc", "");
+parts = split(docked, ",");
+check("a docked position has two parts", parts.length, 2);
+check("the x is the right-hand column", parseInt(parts[0]), coiRightX());
+check("the y is a number", isNaN(parseInt(parts[1])), 0);
+
+// Closing a window that is not open must be a no-op, not an error: the batch
+// start closes the Threshold and ROI Manager windows whether or not they are up.
+coiCloseWindow("no such window at all");
+check("closing a missing window is harmless", 1, 1);
+newImage("closeme", "8-bit black", 20, 20, 1);
+coiCloseWindow("closeme");
+check("closing an open window closes it", isOpen("closeme"), 0);
+
 // -- smoke calls --------------------------------------------------------------
 // Not assertions about behaviour so much as a guarantee that these bodies are
 // PARSED. IJ1 parses a function only when it is called, so an untested

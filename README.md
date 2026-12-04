@@ -81,6 +81,15 @@ defaults after a relaunch — batch entire folder, min size 25, Open iterations 
 For plates where the colonies are arrayed in a grid of wells or spots. It
 reports a number **per well**, not per plate.
 
+**The screen is laid out for you.** The plate sits top left at 60% of the
+screen width, and the panel, the Threshold window and the ROI Manager go down
+the right-hand column, so nothing you operate covers the plate you are reading.
+
+ImageJ reads a tool window's position from its preferences only when the window
+is *created*, so Gridiron closes the Threshold and ROI Manager windows at the
+start of a batch and sets the position before they reopen. If you move one, it
+stays where you put it for the rest of that batch.
+
 Setup is **two screens**: the first holds what changes between batches, and
 everything else keeps its remembered value unless you tick *Change the advanced
 settings*. The first screen is ten rows, so the OK button stays on a laptop

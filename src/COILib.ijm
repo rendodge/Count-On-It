@@ -496,8 +496,55 @@ function coiWellLabel(row, col){
 // natively - the thing isKeyDown() could never do, which is why the older
 // steps had to use SPACE.
 
+// ------------------------------------------------------------ screen layout --
+// The plate on the left, everything you operate on the right. Without this the
+// Threshold window and the panel land wherever ImageJ last left them, which is
+// usually on top of the plate you are trying to look at.
+
 var COI_PANEL_X = -1;
 var COI_PANEL_Y = -1;
+
+function coiRightX(){
+	// Left edge of the right-hand column.
+	return round(screenWidth * 0.62);
+}
+
+function coiPlaceImage(fraction){
+	// The active image, top left, at this fraction of the screen width, with
+	// its aspect kept and clamped to the screen height.
+	getDimensions(iw, ih, ic, is, ifr);
+	if(iw <= 0) return 0;
+	if(ih <= 0) return 0;
+	w = round(screenWidth * fraction);
+	h = round(w * ih / iw);
+	maxH = screenHeight - 120;              // menu bar, title bar, dock
+	if(h > maxH){
+		h = maxH;
+		w = round(h * iw / ih);
+	}
+	setLocation(0, 0, w, h);
+	run("Scale to Fit");
+	return w;
+}
+
+function coiDockRight(prefKey, yFraction){
+	// ImageJ reads a tool window's position from its preference when the
+	// window is CREATED, not continuously - so this has to run BEFORE the
+	// window opens, and the caller closes any existing one first. The format
+	// is a single "x,y" string under <key>.loc, as written by
+	// ij.Prefs.saveLocation; confirmed against a real IJ_Prefs.txt rather
+	// than assumed.
+	y = round(screenHeight * yFraction);
+	call("ij.Prefs.set", prefKey + ".loc", "" + coiRightX() + "," + y);
+}
+
+function coiCloseWindow(title){
+	// Works for tool windows as well as images.
+	if(isOpen(title)){
+		selectWindow(title);
+		run("Close");
+	}
+}
 
 function coiPanelLines(){
 	// Every panel is padded to this many instruction lines, so the box does
@@ -528,8 +575,8 @@ function coiPanelOpen(tool, stepNo, stepCount, stepName, instructions){
 	// Opens the panel and leaves it open for the caller to add its own fields
 	// before calling Dialog.show().
 	if(COI_PANEL_X < 0){
-		COI_PANEL_X = round(screenWidth * 0.62);
-		COI_PANEL_Y = round(screenHeight * 0.14);
+		COI_PANEL_X = coiRightX();
+		COI_PANEL_Y = round(screenHeight * 0.04);
 	}
 	Dialog.createNonBlocking(tool);
 	Dialog.setLocation(COI_PANEL_X, COI_PANEL_Y);

@@ -348,6 +348,51 @@ def lint_return_call(text: str, label: str) -> list:
     return problems
 
 
+DIALOG_ADD = re.compile(r'Dialog\.add(Choice|Directory|String|Number|Checkbox|Slider)\s*\(')
+DIALOG_GET = re.compile(r'Dialog\.get(Choice|String|Number|Checkbox|Slider)\s*\(')
+
+
+def lint_dialog_order(text: str, label: str) -> list:
+    """Each Dialog must retrieve exactly as many fields of each type as it adds.
+
+    IJ1 keeps a SEPARATE queue per type — one for choices, one for strings
+    (addDirectory included), one for numbers, one for checkboxes — and
+    Dialog.getNumber() just pops the next number in the order they were added,
+    regardless of where it sat in the dialog. Add a field in the middle and
+    every later retrieval of that type silently shifts by one: no error, just
+    the wrong value in the wrong variable for the rest of the run.
+
+    Counting per type cannot prove the ORDER is right, but a count mismatch is
+    the form this bug has actually taken here, and it is free to catch.
+    """
+    flat = strip_comments_block(text)
+    problems = []
+    # A dialog is opened either directly or through the panel helper, which
+    # creates it in COILib and leaves the caller to add fields and show it.
+    # Splitting only on Dialog.create put the panel steps' retrievals into the
+    # previous dialog's block and reported three phantom mismatches.
+    blocks = re.split(r'Dialog\.create|coiPanelOpen\s*\(', flat)
+    for n, block in enumerate(blocks[1:], 1):
+        body = block.split("Dialog.show")[0] if "Dialog.show" in block else block
+        rest = block.split("Dialog.show", 1)[1] if "Dialog.show" in block else ""
+        # Retrievals belong to this dialog until the next one is created.
+        adds, gets = {}, {}
+        for kind in DIALOG_ADD.findall(body):
+            kind = "String" if kind == "Directory" else kind
+            adds[kind] = adds.get(kind, 0) + 1
+        for kind in DIALOG_GET.findall(rest):
+            gets[kind] = gets.get(kind, 0) + 1
+        for kind in sorted(set(adds) | set(gets)):
+            a, g = adds.get(kind, 0), gets.get(kind, 0)
+            if a != g:
+                problems.append(
+                    f"{label}: dialog #{n} adds {a} {kind} field(s) but retrieves {g}. "
+                    f"IJ1 pops each type in the order it was ADDED, so a mismatch "
+                    f"silently shifts every later Dialog.get{kind}() by one."
+                )
+    return problems
+
+
 def lint(text: str, label: str) -> list:
     """Find bare variable names used as values in run() option strings."""
     variables = collect_variables(text)
@@ -422,6 +467,7 @@ def main():
         problems += lint_expression_starts(text, tool.stem)
         problems += lint_compound_assign(text, tool.stem)
         problems += lint_return_call(text, tool.stem)
+        problems += lint_dialog_order(text, tool.stem)
         depth = brace_depth(text)
         if depth != 0:
             problems.append(f"{tool.stem}: braces do not balance (depth {depth:+d})")

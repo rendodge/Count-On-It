@@ -56,11 +56,35 @@ MIN_BOX   = 50;     // px; a rectangle smaller than this is a slip of the mouse
 
 coiRequireIJ(1.53);
 
+// Two screens, because one was 31 rows tall and ran off a laptop display with
+// the OK button below the bottom edge. The first holds what changes between
+// batches; everything else keeps its remembered value unless the advanced tick
+// is set. Fields are paired with addToSameRow so the setup screen is 10 rows.
+
+// Everything the advanced screen owns is read first, so that leaving it shut
+// keeps the stored values rather than zeroing them.
+gap         = coiRecallNum("grid.gap", 20);
+border      = coiRecallNum("grid.border", 40);
+maxSize     = coiRecall("grid.maxsize", "Infinity");
+minCirc     = coiRecallNum("grid.mincirc", 0.5);
+maxAspect   = coiRecallNum("grid.maxaspect", 2.5);
+meanCirc    = coiRecallNum("grid.meancirc", 0.85);
+// The stored value may be the OLD, longer label ("a typical colony in the same
+// well"), which is not in the new choice list. Normalised here so an upgrade
+// does not silently fall through to the wrong mode.
+clumpPick   = coiRecall("grid.clump", "same well");
+if(indexOf(clumpPick, "same well") < 0) clumpPick = "whole plate";
+else                                    clumpPick = "same well";
+perCell     = coiRecallNum("grid.percell", 1);
+openIters   = coiRecallNum("grid.open", 3);
+mergedAbove = coiRecallNum("grid.mergedabove", 6);
+maxMerged   = coiRecallNum("grid.maxmerged", 0.5);
+maxSingle   = coiRecallNum("grid.maxsingle", 0.3);
+maxCount    = coiRecallNum("grid.maxcount", 0);
+plateMM     = coiRecallNum("grid.platemm", 110);
+
 Dialog.create("GRIDIRON " + coiVersion());
-	Dialog.addMessage("Counts colonies well by well on a gridded plate.");
-	Dialog.addMessage("Per image:  put the rectangle round the whole grid, SPACE,\n" +
-	                  "set the threshold, OK, correct by hand, OK.\n" +
-	                  "The grid previews inside the rectangle as you size it.");
+	Dialog.addMessage("COUNT ON-IT   " + coiLogoTail(), 15, "#0F6E56");
 
 	Dialog.addChoice("Source:", newArray("Batch entire folder",
 	                                     "Start from current image",
@@ -69,138 +93,96 @@ Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addDirectory("Images from:", coiRecall("grid.srcdir", ""));
 	Dialog.addDirectory("Receipts to:", coiRecall("grid.outdir", ""));
 
-	Dialog.addMessage("The grid:");
 	Dialog.addNumber("Rows:", coiRecallNum("grid.rows", 8));
+	Dialog.addToSameRow();
 	Dialog.addNumber("Columns:", coiRecallNum("grid.cols", 12));
-	// The SAME stored settings Croptactular's grid preview uses
-	// settings - both tools read coi.grid.gap and coi.grid.border - so the
-	// boxes you lined the wells up against in the cropper are the boxes that
-	// get counted here.
-	//
-	// They decide what is counted, not just what is drawn: a particle must
-	// fall INSIDE a drawn well rectangle, so growth in a gap or in the border
-	// belongs to no well and is counted nowhere. That is a useful second line
-	// against plate-rim debris, but it is not the first one - the smallest
-	// colony size below is.
-	Dialog.addNumber("Gap between wells (px, 0 = none):",
-	                 coiRecallNum("grid.gap", 20));
-	Dialog.addNumber("Border inset at the edges (px, 0 = none):",
-	                 coiRecallNum("grid.border", 40));
 
-	Dialog.addMessage("What counts as a colony:");
-	// THE most important number in the tool, and the one that was wrong. It is
-	// both the size filter and the statement of scale everything else rests on.
-	// At 25 px every speck of debris off the plate rim passed, and because
-	// specks are round they set the colony scale - so real colonies, several
-	// times their size, were divided and read as 3, 4 or 5.
-	//
-	// Images are scaled to a 3000 px long edge, so this is comparable between
-	// plates. A colony on these plates runs 500-2500 px of area.
-	Dialog.addNumber("Smallest colony (px of area):",
-	                 coiRecallNum("grid.minsize", 300));
-	// Better than typing it: draw round the smallest colony and let the tool
-	// measure it. Offered on every plate, with OK alone keeping the current
-	// figure, so it costs one keypress where nothing has changed.
-	Dialog.addCheckbox("Check it on each plate by drawing round a colony",
-	                   coiRecallNum("grid.bysize", 1));
-	Dialog.addNumber("Min circularity:", coiRecallNum("grid.mincirc", 0.5));
-	Dialog.addNumber("Max aspect ratio:", coiRecallNum("grid.maxaspect", 2.5));
+	// The one number that matters most, and an AREA rather than a diameter -
+	// a colony 25 px across is about 490 px of area. Set it by drawing instead
+	// of typing wherever possible.
+	Dialog.addNumber("Smallest colony (px area):", coiRecallNum("grid.minsize", 300));
+	Dialog.addToSameRow();
+	Dialog.addCheckbox("set it by drawing", coiRecallNum("grid.bysize", 1));
 
-	Dialog.addMessage("Counting:");
-	Dialog.addString("Max size (px):", coiRecall("grid.maxsize", "Infinity"), 10);
-	// v2 hard-coded this at 0.85 where nobody could see it, yet it decides
-	// which particles set the scale for every clump estimate on the plate.
-	Dialog.addNumber("Round enough to be one colony (circularity):",
-	                 coiRecallNum("grid.meancirc", 0.85));
-	Dialog.addChoice("Size a clump against:",
-	                 newArray("a typical colony in the same well",
-	                          "a typical colony on the plate"),
-	                 coiRecall("grid.clump", "a typical colony in the same well"));
-	// 1, so every well that has a colony in it sizes its clumps against ITS
-	// OWN colony. Colony size varies well to well, and the plate median is
-	// only a fallback for a well with nothing round in it at all.
-	//
-	// The cost of 1 is that a lone "colony" which is really a merged pair
-	// doubles that well's scale and halves its clump estimates. Debris can no
-	// longer do this - it is below the minimum colony size - but a merged pair
-	// can. Raise this to 2 or 3 if a well's count looks halved.
-	Dialog.addNumber("   same well: round colonies needed before trusting it:",
-	                 coiRecallNum("grid.percell", 1));
-
-	Dialog.addNumber("Open iterations (removes thin reflections):",
-	                 coiRecallNum("grid.open", 3));
-
-	Dialog.addMessage("Wells that cannot be counted:");
-	// A well is refused when most of its growth is in MERGED MASSES: pieces
-	// that are not round and are much larger than one colony. That is what
-	// separates a lawn from colonies that merely touch - a lawn's pieces are
-	// irregular and large, touching colonies cut into round ones.
-	//
-	// This was a hidden 3, which is too low to be a definition of "merged": a
-	// clump of four colonies is 4x one colony, and dividing exactly that kind
-	// of clump is what the counter is FOR. At 3 a well of ordinary clumps was
-	// mostly "merged" and refused. 6 leaves clump division its job; a real
-	// lawn is tens of times a colony, not six.
-	Dialog.addNumber("A piece is merged above this many colonies:",
-	                 coiRecallNum("grid.mergedabove", 6));
-	Dialog.addNumber("Refuse a well when this much of its growth is merged (0 = never):",
-	                 coiRecallNum("grid.maxmerged", 0.5));
-	// Independent of shape, and needed because such growth is often perfectly
-	// ROUND, so the merged rule never sees it: a spot that has grown out to
-	// fill its well is not a count of 1. Its colonies merged into one body
-	// before anyone could count them, and 1 is worse than nothing.
-	Dialog.addNumber("Refuse a well where one colony covers this much of it (0 = never):",
-	                 coiRecallNum("grid.maxsingle", 0.3));
-	// A backstop in plain colony counts, for anyone who would rather say
-	// "above this many is not a count" outright. Off by default.
-	Dialog.addNumber("Refuse a well estimated above this many colonies (0 = off):",
-	                 coiRecallNum("grid.maxcount", 0));
-
-	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
-	                 coiRecall("grid.method", "watershed"));
 	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
 	                 coiRecall("grid.channel", "grays"));
-	Dialog.addCheckbox("Pause on each plate to correct the selection by hand",
+	Dialog.addToSameRow();
+	Dialog.addChoice("Method:", newArray("watershed", "puddle"),
+	                 coiRecall("grid.method", "watershed"));
+
+	Dialog.addString("Receipt suffix:", coiRecall("grid.suffix", "-COI-Receipt"), 14);
+
+	Dialog.addCheckbox("Pause on each plate to correct by hand",
 	                   coiRecallNum("grid.manual", 1));
-	Dialog.addNumber("Grid width (mm, for the scale bar):",
-	                 coiRecallNum("grid.platemm", 110));
-	Dialog.addString("Receipt suffix:", coiRecall("grid.suffix", "-COI-Receipt"), 16);
+	Dialog.addCheckbox("Change the advanced settings", 0);
 Dialog.show();
 
-// Retrieved per type, each in the order it was added: IJ1 keeps one queue for
-// choices, one for strings (addDirectory included), one for numbers and one for
-// checkboxes, not a single queue in dialog order.
 source      = Dialog.getChoice();
-clumpPick   = Dialog.getChoice();
-method      = Dialog.getChoice();
 channel     = Dialog.getChoice();
+method      = Dialog.getChoice();
 
 srcField    = coiDirPath(Dialog.getString());
 outField    = coiDirPath(Dialog.getString());
-maxSize     = String.trim(Dialog.getString());
 suffix      = Dialog.getString();
 
 rows        = Dialog.getNumber();
 cols        = Dialog.getNumber();
-gap         = Dialog.getNumber();
-border      = Dialog.getNumber();
 minSize     = Dialog.getNumber();
-minCirc     = Dialog.getNumber();
-maxAspect   = Dialog.getNumber();
-meanCirc    = Dialog.getNumber();
-perCell     = Dialog.getNumber();
-openIters   = Dialog.getNumber();
-mergedAbove = Dialog.getNumber();
-maxMerged   = Dialog.getNumber();
-maxSingle   = Dialog.getNumber();
-maxCount    = Dialog.getNumber();
-plateMM     = Dialog.getNumber();
 
 sizeByEye   = Dialog.getCheckbox();
 allowManual = Dialog.getCheckbox();
+advanced    = Dialog.getCheckbox();
+
+if(advanced){
+	Dialog.create("GRIDIRON - advanced");
+		Dialog.addMessage("Grid insets, shared with Croptactular:", 12);
+		Dialog.addNumber("Gap:", gap);
+		Dialog.addToSameRow();
+		Dialog.addNumber("Border:", border);
+
+		Dialog.addMessage("Particle filter:", 12);
+		Dialog.addString("Max size (px):", maxSize, 10);
+		Dialog.addToSameRow();
+		Dialog.addNumber("Min circularity:", minCirc);
+		Dialog.addNumber("Max aspect ratio:", maxAspect);
+		Dialog.addToSameRow();
+		Dialog.addNumber("Open iterations:", openIters);
+
+		Dialog.addMessage("Counting:", 12);
+		Dialog.addNumber("Round enough to be one colony:", meanCirc);
+		Dialog.addChoice("Size a clump against:",
+		                 newArray("same well", "whole plate"), clumpPick);
+		Dialog.addToSameRow();
+		Dialog.addNumber("colonies needed per well:", perCell);
+
+		Dialog.addMessage("Wells that cannot be counted (0 = never):", 12);
+		Dialog.addNumber("A piece is merged above this many colonies:", mergedAbove);
+		Dialog.addNumber("Refuse a well this merged:", maxMerged);
+		Dialog.addToSameRow();
+		Dialog.addNumber("or one colony this big:", maxSingle);
+		Dialog.addNumber("or estimated above this many colonies:", maxCount);
+
+		Dialog.addNumber("Grid width (mm, for the scale bar):", plateMM);
+	Dialog.show();
+
+	clumpPick   = Dialog.getChoice();
+	maxSize     = String.trim(Dialog.getString());
+	gap         = Dialog.getNumber();
+	border      = Dialog.getNumber();
+	minCirc     = Dialog.getNumber();
+	maxAspect   = Dialog.getNumber();
+	openIters   = Dialog.getNumber();
+	meanCirc    = Dialog.getNumber();
+	perCell     = Dialog.getNumber();
+	mergedAbove = Dialog.getNumber();
+	maxMerged   = Dialog.getNumber();
+	maxSingle   = Dialog.getNumber();
+	maxCount    = Dialog.getNumber();
+	plateMM     = Dialog.getNumber();
+}
 
 clumpMode = "typical";
-if(startsWith(clumpPick, "a typical colony in the same well")) clumpMode = "local";
+if(startsWith(clumpPick, "same well")) clumpMode = "local";
 
 coiPrefSet("grid.source", source);
 coiPrefSet("grid.clump", clumpPick);
@@ -212,6 +194,7 @@ coiPrefSet("grid.rows", rows);
 coiPrefSet("grid.cols", cols);
 coiPrefSet("grid.gap", gap);
 coiPrefSet("grid.border", border);
+coiPrefSet("grid.minsize", minSize);
 coiPrefSet("grid.mincirc", minCirc);
 coiPrefSet("grid.maxaspect", maxAspect);
 coiPrefSet("grid.meancirc", meanCirc);

@@ -81,7 +81,12 @@ defaults after a relaunch — batch entire folder, min size 25, Open iterations 
 For plates where the colonies are arrayed in a grid of wells or spots. It
 reports a number **per well**, not per plate.
 
-Gridiron runs from **one control panel** that steps through the job, in a fixed
+Setup is **two screens**: the first holds what changes between batches, and
+everything else keeps its remembered value unless you tick *Change the advanced
+settings*. The first screen is ten rows, so the OK button stays on a laptop
+display.
+
+Gridiron then runs from **one control panel** that steps through the job, in a fixed
 position and at a fixed size, carrying the instructions for the step you are
 on. **OK or Enter** advances it. The panel is non-blocking, so the image, the
 Threshold window and the ROI Manager all stay usable while it is up.
@@ -351,6 +356,11 @@ decides how to parse an expression from how it starts, and gives no useful error
 when it guesses wrong.
 
 ```ijm
+Dialog.getNumber()                     // pops the next number in the order the
+                                       // fields were ADDED, not where they sit
+                                       // in the dialog. Insert a field in the
+                                       // middle and every later retrieval of
+                                       // that type silently shifts by one.
 run("Rotate... ", "angle=angle ...")   // variables are NOT substituted in
                                        // option strings - the command gets the
                                        // literal text and falls back to a

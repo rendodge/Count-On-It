@@ -391,16 +391,22 @@ check("indicator is strict at the threshold", ind[3], 0);
 // direction. A merged mass is a piece that is not round AND much larger than
 // one colony, and a well is refused when most of its growth is in such pieces.
 //
-// scale 100, so "much larger" at 3x means above 300.
-mArea = newArray(100, 120, 900,  110, 1200);
-mCirc = newArray(0.9, 0.9, 0.4,  0.9,   0.9);
-mass  = coiFlagMergedMass(mArea, mCirc, 0.85, 100, 3);
+// scale 100, and the bar is 6 colonies, so "merged" means above 600.
+mArea = newArray(100, 120, 900,  110, 1200,  400);
+mCirc = newArray(0.9, 0.9, 0.4,  0.9,  0.9,  0.4);
+mass  = coiFlagMergedMass(mArea, mCirc, 0.85, 100, 6);
 check("a round colony is never a merged mass", mass[0], 0);
 check("big and irregular is a merged mass", mass[2], 1);
 check("big but ROUND is just a big colony", mass[4], 0);
+// THE REASON THE BAR MOVED FROM 3 TO 6. A clump of four colonies is 4x one
+// colony, and dividing exactly that is what the counter is FOR. At 3 a well
+// of ordinary clumps was mostly "merged" and refused.
+check("an ordinary clump of four is not a merged mass", mass[5], 0);
+strict = coiFlagMergedMass(mArea, mCirc, 0.85, 100, 3);
+check("at the old bar of 3 it was", strict[5], 1);
 
 // Small and irregular is a colony that merely looks untidy, not a lawn.
-small = coiFlagMergedMass(arr1(150), arr1(0.5), 0.85, 100, 3);
+small = coiFlagMergedMass(arr1(150), arr1(0.5), 0.85, 100, 6);
 check("small and irregular is not a merged mass", small[0], 0);
 
 // Well 0: two round colonies and nothing merged     -> countable
@@ -421,6 +427,34 @@ check("an empty well is a zero, not N/A", blank[0], 0);
 // Particles belonging to no well are ignored, not credited to well 0.
 homeless = coiFlagUnresolvedWells(arr1(5000), arr1(1), arr1(-1), 2, 0.5);
 check("a particle in no well refuses nothing", homeless[0], 0);
+
+// -- a well one colony has grown out to fill ----------------------------------
+// Independent of shape, and needed BECAUSE such growth is usually round: an
+// overgrown spot is perfectly circular, so the merged-mass rule never sees it
+// and the well reported "1". A count of 1 there is worse than N/A - the
+// colonies merged into one body before anyone could count them.
+//
+// Wells of 10000 px. Well 0 holds one piece covering 40%; well 1 holds three
+// pieces covering 60% between them but none over 25%.
+oArea = newArray(4000,   2500, 2000, 1500);
+oCell = newArray(    0,      1,    1,    1);
+oWell = newArray(10000, 10000);
+big   = coiFlagOversizedWells(oArea, oCell, 2, oWell, 0.3);
+check("one colony filling the well refuses it", big[0], 1);
+check("several pieces covering more do not", big[1], 0);
+check("zero share disables the rule",
+      coiSum(coiFlagOversizedWells(oArea, oCell, 2, oWell, 0)), 0);
+// A particle in no well must not throw or refuse anything.
+safe = coiFlagOversizedWells(arr1(9999), arr1(-1), 2, oWell, 0.3);
+check("a particle in no well refuses nothing", coiSum(safe), 0);
+
+// The drawn rectangle is what a share is measured against, so edge wells -
+// which take the border inset - are smaller than middle ones. A 4x4 grid on
+// 400x400 with gap 20, border 40: middle cells 80x80, corner cells 50x50.
+ca = coiCellAreas(4, 4, 20, 40, 0, 0, 400, 400);
+check("a middle well's area", ca[5], 6400);
+check("a corner well is smaller", ca[0], 2500);
+check("one area per well", ca.length, 16);
 
 // 0 switches the rule off entirely.
 never = coiFlagUnresolvedWells(wArea, wMerged, wCell, 3, 0);

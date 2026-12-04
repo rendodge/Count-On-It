@@ -72,7 +72,7 @@ Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addMessage("The grid:");
 	Dialog.addNumber("Rows:", coiRecallNum("grid.rows", 8));
 	Dialog.addNumber("Columns:", coiRecallNum("grid.cols", 12));
-	// Same defaults as Croptactular's grid preview, and the SAME stored
+	// The SAME stored settings Croptactular's grid preview uses
 	// settings - both tools read coi.grid.gap and coi.grid.border - so the
 	// boxes you lined the wells up against in the cropper are the boxes that
 	// get counted here.
@@ -83,9 +83,9 @@ Dialog.create("GRIDIRON " + coiVersion());
 	// against plate-rim debris, but it is not the first one - the smallest
 	// colony size below is.
 	Dialog.addNumber("Gap between wells (px, 0 = none):",
-	                 coiRecallNum("grid.gap", 10));
+	                 coiRecallNum("grid.gap", 20));
 	Dialog.addNumber("Border inset at the edges (px, 0 = none):",
-	                 coiRecallNum("grid.border", 30));
+	                 coiRecallNum("grid.border", 40));
 
 	Dialog.addMessage("What counts as a colony:");
 	// THE most important number in the tool, and the one that was wrong. It is
@@ -129,15 +129,27 @@ Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addNumber("Open iterations (removes thin reflections):",
 	                 coiRecallNum("grid.open", 3));
 
-	Dialog.addMessage("Wells too merged to count:");
+	Dialog.addMessage("Wells that cannot be counted:");
 	// A well is refused when most of its growth is in MERGED MASSES: pieces
 	// that are not round and are much larger than one colony. That is what
 	// separates a lawn from colonies that merely touch - a lawn's pieces are
-	// irregular and large, touching colonies cut into round ones. Six test
-	// plates were needed to establish that neither coverage nor piece count
-	// can make this distinction and shape can.
+	// irregular and large, touching colonies cut into round ones.
+	//
+	// This was a hidden 3, which is too low to be a definition of "merged": a
+	// clump of four colonies is 4x one colony, and dividing exactly that kind
+	// of clump is what the counter is FOR. At 3 a well of ordinary clumps was
+	// mostly "merged" and refused. 6 leaves clump division its job; a real
+	// lawn is tens of times a colony, not six.
+	Dialog.addNumber("A piece is merged above this many colonies:",
+	                 coiRecallNum("grid.mergedabove", 6));
 	Dialog.addNumber("Refuse a well when this much of its growth is merged (0 = never):",
 	                 coiRecallNum("grid.maxmerged", 0.5));
+	// Independent of shape, and needed because such growth is often perfectly
+	// ROUND, so the merged rule never sees it: a spot that has grown out to
+	// fill its well is not a count of 1. Its colonies merged into one body
+	// before anyone could count them, and 1 is worse than nothing.
+	Dialog.addNumber("Refuse a well where one colony covers this much of it (0 = never):",
+	                 coiRecallNum("grid.maxsingle", 0.3));
 	// A backstop in plain colony counts, for anyone who would rather say
 	// "above this many is not a count" outright. Off by default.
 	Dialog.addNumber("Refuse a well estimated above this many colonies (0 = off):",
@@ -177,7 +189,9 @@ maxAspect   = Dialog.getNumber();
 meanCirc    = Dialog.getNumber();
 perCell     = Dialog.getNumber();
 openIters   = Dialog.getNumber();
+mergedAbove = Dialog.getNumber();
 maxMerged   = Dialog.getNumber();
+maxSingle   = Dialog.getNumber();
 maxCount    = Dialog.getNumber();
 plateMM     = Dialog.getNumber();
 
@@ -202,7 +216,9 @@ coiPrefSet("grid.maxaspect", maxAspect);
 coiPrefSet("grid.meancirc", meanCirc);
 coiPrefSet("grid.percell", perCell);
 coiPrefSet("grid.open", openIters);
+coiPrefSet("grid.mergedabove", mergedAbove);
 coiPrefSet("grid.maxmerged", maxMerged);
+coiPrefSet("grid.maxsingle", maxSingle);
 coiPrefSet("grid.maxcount", maxCount);
 coiPrefSet("grid.platemm", plateMM);
 coiPrefSet("grid.bysize", sizeByEye);
@@ -213,10 +229,6 @@ coiPrefSet("grid.manual", allowManual);
 // field: with a sound scale there is nothing to tune here, and every extra
 // dial is another thing to set wrong.
 SPLIT_ABOVE = 1.5;
-// A piece that is not round and larger than this multiple of a colony is a
-// merged mass rather than a colony.
-MERGED_ABOVE = 3.0;
-
 if(maxSize == "") maxSize = "Infinity";
 rows = round(rows);
 cols = round(cols);
@@ -391,6 +403,7 @@ for(n = 0; n < list.length; n++){
 			// by.
 			cellOf = coiAssignCells(partX, partY, cols, rows, gap, border,
 			                        0, 0, gridW, gridH);
+			wellAreas = coiCellAreas(cols, rows, gap, border, 0, 0, gridW, gridH);
 			rejected = newArray(nResults);
 			for(k = 0; k < nResults; k++){
 				if(cellOf[k] < 0){ rejected[k] = 1; nOutside = nOutside + 1; }
@@ -431,12 +444,18 @@ for(n = 0; n < list.length; n++){
 			// Which wells cannot be counted: most of their growth in pieces
 			// that are not round and are much larger than one colony.
 			merged = coiFlagMergedMass(areas, circs, meanCirc,
-			                           COI_SCALE_MEAN, MERGED_ABOVE);
+			                           COI_SCALE_MEAN, mergedAbove);
 			for(k = 0; k < nResults; k++) if(rejected[k] != 0) merged[k] = 0;
 			cellMerged = coiCellSums(merged, cellOf, cells);
 			cellNA = coiFlagUnresolvedWells(coiKeepWhereZero(areas, rejected),
 			                                coiKeepWhereZero(merged, rejected),
 			                                keptCell, cells, maxMerged);
+
+			// A spot grown out to fill its well. Independent of shape, because
+			// such growth is usually ROUND and the merged rule never sees it.
+			oversized = coiFlagOversizedWells(coiKeepWhereZero(areas, rejected),
+			                                  keptCell, cells, wellAreas, maxSingle);
+			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
 			// The plain backstop, for anyone who would rather say outright
 			// that above some number is not a count.
 			if(maxCount > 0){
@@ -536,6 +555,10 @@ for(n = 0; n < list.length; n++){
 			run("Select None");
 			cellNA   = coiFlagUnresolvedWells(roiAreas, roiMerged, roiCell,
 			                                  cells, maxMerged);
+			wellAreas = coiCellAreas(cols, rows, gap, border, 0, 0, gridW, gridH);
+			oversized = coiFlagOversizedWells(roiAreas, roiCell, cells,
+			                                  wellAreas, maxSingle);
+			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
 			if(maxCount > 0){
 				for(c = 0; c < cells; c++) if(cellCounts[c] > maxCount) cellNA[c] = 1;
 			}
@@ -864,7 +887,8 @@ function gridHeader(){
 	       "auto_colonies,particles,merged_blobs,well_scale_colonies,largest_clump," +
 	       "particles_outside_wells,grid_rows,grid_cols,threshold_low,threshold_high," +
 	       "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ," +
-	       "open_iterations,min_colony_area,max_merged_fraction,max_colonies,clump_mode," +
+	       "open_iterations,min_colony_area,merged_above,max_merged_fraction," +
+	       "max_single_share,max_colonies,clump_mode," +
 	       "plate_scale_colonies,plate_scale_median_area,grid_mm,notes";
 }
 
@@ -876,7 +900,8 @@ function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
 	           coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 	           minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
 	           maxAspect + "," + meanCirc + "," + openIters + "," +
-	           minSize + "," + maxMerged + "," + maxCount + "," +
+	           minSize + "," + mergedAbove + "," + maxMerged + "," +
+	           maxSingle + "," + maxCount + "," +
 	           coiCsvEscape(clumpMode) + "," +
 	           COI_SCALE_N + "," + d2s(COI_SCALE_MEAN, 1) + "," + plateMM + "," +
 	           coiCsvEscape(notes);

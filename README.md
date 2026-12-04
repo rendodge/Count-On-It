@@ -90,8 +90,8 @@ The rectangle defaults to the **whole image**, since Croptactular has already
 straightened and cropped each plate — SPACE alone accepts it. A box you adjust
 carries to the next image.
 
-**Gap and border default to 10 and 30 — the same as Croptactular's grid
-preview, from the same stored settings.** Both tools read `coi.grid.gap` and
+**Gap and border default to 20 and 40, from the same stored settings
+Croptactular's grid preview uses.** Both tools read `coi.grid.gap` and
 `coi.grid.border`, so the boxes you lined the wells up against in the cropper
 are the boxes that get counted here.
 
@@ -189,12 +189,32 @@ colonies that merely touch cut into *round* pieces, a lawn cuts into irregular
 ones, and a lawn's pieces are each much larger than one colony. So:
 
 ```
-a merged mass  =  not round  AND  more than 3x one colony
+a merged mass  =  not round  AND  more than 6x one colony
 a well is N/A  =  more than half its growth area is merged mass
 ```
 
-Set the fraction to 0 to switch it off. There is also a plain backstop —
-*refuse a well estimated above N colonies* — off by default.
+The bar was a hidden 3, which is too low to mean "merged" — a clump of four
+colonies is 4× one colony, and dividing exactly that kind of clump is what the
+counter is *for*. At 3, a well of ordinary clumps came out mostly merged and
+was refused. Both numbers are now settings; either at 0 switches the rule off.
+
+### Wells one colony has grown out to fill
+
+A second rule, independent of shape, because such growth is usually **round**
+and the merged-mass rule never sees it: a spot that has grown out to fill its
+well is not a colony count of 1. Its colonies merged into one body before
+anyone could count them, and reporting 1 is worse than reporting nothing.
+
+```
+a well is N/A  =  any ONE piece covers more than 0.3 of the well
+```
+
+The share is measured against the well's **drawn rectangle**, so edge and
+corner wells — which take the border inset on one or two sides — are smaller
+than the middle ones and are judged against their own area. 0 switches it off.
+
+There is also a plain backstop — *refuse a well estimated above N colonies* —
+off by default.
 
 ### Reflections off the rim
 

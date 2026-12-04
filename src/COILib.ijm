@@ -814,6 +814,40 @@ function coiFlagMergedMass(areas, circs, minMeanCirc, scale, bigMultiple){
 	return out;
 }
 
+function coiCellAreas(cols, rows, gap, border, ox, oy, w, h){
+	// The area of each well's DRAWN rectangle. Edge and corner wells take the
+	// border inset on one or two sides, so they are smaller than the middle
+	// ones and a single figure would be wrong for them.
+	out = newArray(maxOf(1, cols * rows));
+	for(j = 0; j < rows; j++){
+		for(i = 0; i < cols; i++){
+			r = coiCellRect(i, j, cols, rows, gap, border, ox, oy, w, h);
+			out[j * cols + i] = r[2] * r[3];
+		}
+	}
+	return out;
+}
+
+function coiFlagOversizedWells(areas, cellOf, nCells, wellAreas, maxShare){
+	// 1 where ONE piece of growth covers too much of its well.
+	//
+	// A spot that has grown out to fill its well is not a colony count of 1 -
+	// it is a well whose colonies merged into one body before anyone could
+	// count them, and reporting 1 is worse than reporting nothing. This is
+	// independent of shape: such growth is often perfectly round, so the
+	// merged-mass rule does not see it.
+	out = newArray(maxOf(1, nCells));
+	if(maxShare <= 0) return out;
+	for(i = 0; i < areas.length; i++){
+		c = cellOf[i];
+		if(c < 0) continue;
+		if(c >= wellAreas.length) continue;
+		if(wellAreas[c] <= 0) continue;
+		if(areas[i] > maxShare * wellAreas[c]) out[c] = 1;
+	}
+	return out;
+}
+
 function coiFlagUnresolvedWells(areas, merged, cellOf, nCells, maxMergedFraction){
 	// 1 where most of a well's growth is in merged masses, so the well's number
 	// would be a division rather than a count.

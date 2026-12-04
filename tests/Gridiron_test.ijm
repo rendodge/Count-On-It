@@ -43,7 +43,8 @@ method = "watershed"; channel = "grays";
 minSize = 25; maxSize = "Infinity"; minCirc = 0.5; maxAspect = 2.5;
 meanCirc = 0.85; openIters = 3; clumpMode = "local";
 plateMM = 110; notes = "a note, with a comma";
-minSize = 300; maxMerged = 0.5; maxCount = 0; nOutside = 4;
+minSize = 300; mergedAbove = 6; maxMerged = 0.5;
+maxSingle = 0.3; maxCount = 0; nOutside = 4;
 
 // -- what a well is worth ------------------------------------------------------
 // One definition, so the receipt, the long file and the matrix cannot disagree

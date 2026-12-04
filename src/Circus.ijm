@@ -136,7 +136,6 @@ coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
 
 // --------------------------------------------------------------- the batch --
 
-run("Set Measurements...", "area center perimeter shape display redirect=None decimal=3");
 run("Colors...", "selection=yellow");
 
 plateX = -1; plateY = -1; plateW = -1; plateH = -1;   // carried between images
@@ -233,8 +232,18 @@ for(n = 0; n < list.length; n++){
 		coiStampReceipt(list[n], "Colonies counted = " + total, BAND);
 
 		// --- 7. accept, redo, or stop ------------------------------------------
-		showStatus("CIRCUS " + counter + "inspect the overlay");
-		Dialog.create("CIRCUS  " + counter + list[n]);
+		// A count that is not a number must never reach the counts file.
+		if(isNaN(total)){
+			exit("Circus could not count " + list[n] + ".\n \n" +
+			     "The colony total came out as NaN, which means the particle\n" +
+			     "measurements were not what the counter expected. Nothing has\n" +
+			     "been written for this image. Please report this.");
+		}
+
+		// Non-blocking, so the image window stays usable while this is open -
+		// you can select it, zoom, and scroll the overlay before deciding.
+		showStatus("CIRCUS " + counter + "inspect the overlay, zoom as needed");
+		Dialog.createNonBlocking("CIRCUS  " + counter + list[n]);
 		Dialog.addMessage("Counted " + total + " colonies from " + nResults + " particles.");
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
@@ -281,6 +290,10 @@ function circusWatershed(){
 	run("Make Binary");
 	makeOval(plateX, plateY, plateW, plateH);
 	run("Watershed");
+	// Set here rather than once at the start, as v2 did, so the columns the
+	// counter reads are guaranteed to exist for this call.
+	run("Set Measurements...",
+	    "area center perimeter shape display redirect=None decimal=3");
 	// Every value here was a bare variable name in v2, so none of them reached
 	// Analyze Particles and the filter silently used remembered values.
 	run("Analyze Particles...",
@@ -306,6 +319,8 @@ function circusPuddle(){
 	setThreshold(puddleLow, puddleHigh);
 	run("Convert to Mask");
 	makeOval(plateX, plateY, plateW, plateH);
+	run("Set Measurements...",
+	    "area center perimeter shape display redirect=None decimal=3");
 	run("Analyze Particles...",
 	    "size=" + minSize + "-" + maxSize + " show=Overlay display add");
 }

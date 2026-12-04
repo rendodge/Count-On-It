@@ -378,8 +378,20 @@ function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect){
 	circAreas = Array.trim(circAreas, n);
 	Array.getStatistics(circAreas, aMin, aMax, aMean, aSD);
 
+	// With exactly ONE round particle the sample standard deviation divides by
+	// n-1 = 0 and comes back NaN, which then poisons the clump branch below:
+	// round((area - NaN) / MLG) is NaN, the total is NaN, and NaN is what gets
+	// written to the counts file. v2 had the same hole; it shows up now because
+	// the circularity filter is actually applied, so fewer particles qualify.
+	// One sample has no spread, so zero is the right value.
+	if(isNaN(aSD)) aSD = 0;
+
 	MSM = (aMin + aMean) / 2;              // a small colony
 	MLG = (aMax + aMean) / 2;              // a large one
+
+	// Degenerate areas would divide by zero and give Infinity.
+	if(MSM <= 0) MSM = 1;
+	if(MLG <= 0) MLG = 1;
 
 	for(i = 0; i < areas.length; i++){
 		out[i] = 1;

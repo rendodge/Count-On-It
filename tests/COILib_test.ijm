@@ -209,6 +209,21 @@ check("no round particles gives no counts",
       counted(newArray(300,400), newArray(0.2,0.3), newArray(1,1)), "0,0");
 
 // .length cannot be taken off a call directly in IJ1 - assign first.
+// REGRESSION, found by RD on a real plate: with exactly ONE round particle the
+// sample standard deviation divides by n-1 = 0 and returns NaN, which made
+// every clump NaN and the plate total NaN. v2 had the same hole. One sample has
+// no spread, so the sd is taken as 0.
+// circAreas = [500]: mean 500, sd NaN -> 0, MSM = MLG = 500.
+// The clump at 900 is not below MLG*0.5 (250), so round((900 - 0) / 500) = 2.
+check("one round particle does not give NaN",
+      counted(newArray(500,900), newArray(0.9,0.3), newArray(1,1)), "1,2");
+check("one round particle totals",
+      totalled(newArray(500,900), newArray(0.9,0.3), newArray(1,1)), 3);
+
+// Zero areas would divide by zero; guarded so the result stays finite.
+zeroed = coiCountColonies(newArray(0,0), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5);
+check("zero areas stay finite", isNaN(zeroed[1]), 0);
+
 empty = newArray(0);
 emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5);
 check("empty input", emptyOut.length, 0);

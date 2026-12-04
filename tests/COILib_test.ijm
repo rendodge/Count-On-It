@@ -59,6 +59,26 @@ check("trims spaces",     coiDirPath("  /a/b  "),    "/a/b" + sep);
 check("empty stays empty", coiDirPath(""),           "");
 check("spaces are empty",  coiDirPath("   "),        "");
 
+// -- a fresh file per run -----------------------------------------------------
+stamp = coiFileStamp();
+check("file stamp length", lengthOf(stamp), 15);          // YYYYMMDD-HHMMSS
+check("file stamp has no colon", indexOf(stamp, ":"), -1);
+check("file stamp has no space", indexOf(stamp, " "), -1);
+check("file stamp separator", substring(stamp, 8, 9), "-");
+
+utmp = coiEnsureDir(getDirectory("temp") + "coiuniq/");
+ustale = getFileList(utmp);
+for(i = 0; i < ustale.length; i++) dummy = File.delete(utmp + ustale[i]);
+
+first = coiUniquePath(utmp, "run", ".csv");
+check("first path is the plain one", first, utmp + "run.csv");
+File.saveString("x", first);
+second = coiUniquePath(utmp, "run", ".csv");
+check("second path avoids the first", second, utmp + "run-2.csv");
+File.saveString("x", second);
+third = coiUniquePath(utmp, "run", ".csv");
+check("third path avoids both", third, utmp + "run-3.csv");
+
 // -- arrays -------------------------------------------------------------------
 a = newArray("x", "y", "z");
 check("indexOf first",   coiIndexOf(a, "x"),  0);

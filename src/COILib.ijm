@@ -33,6 +33,27 @@ function coiStamp(){
 }
 
 
+function coiFileStamp(){
+	// Same instant as coiStamp(), but safe in a filename.
+	getDateAndTime(year, month, dow, day, hour, min, sec, msec);
+	return "" + year + IJ.pad(month + 1, 2) + IJ.pad(day, 2)
+	          + "-" + IJ.pad(hour, 2) + IJ.pad(min, 2) + IJ.pad(sec, 2);
+}
+
+function coiUniquePath(dir, base, ext){
+	// A path that does not exist yet. Two runs started inside the same second
+	// would otherwise share a timestamp and the second would overwrite the
+	// first, which is the thing this is here to prevent.
+	path = dir + base + ext;
+	i = 2;
+	while(File.exists(path)){
+		path = dir + base + "-" + i + ext;
+		i++;
+	}
+	return path;
+}
+
+
 // -------------------------------------------------------------- preferences --
 // Settings survive a Fiji restart, so the 8 x 12 / gap / border values do not
 // have to be retyped every launch. Keys are namespaced under "coi.".

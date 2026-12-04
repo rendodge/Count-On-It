@@ -173,7 +173,10 @@ if(outDir == srcDir) exit("The receipts folder must not be the source folder,\n"
                           "or receipts will be counted on the next run.");
 coiPrefSet("circus.outdir", outDir);
 
-csv = outDir + "Circus-counts.csv";
+// A fresh file per run. Every pass over a folder is a separate attempt with
+// its own settings, and the previous one is often what you want to compare
+// against, so nothing is overwritten.
+csv = coiUniquePath(outDir, "Circus-counts_" + coiFileStamp(), ".csv");
 coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
                  "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
                  "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"

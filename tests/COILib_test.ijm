@@ -268,6 +268,12 @@ near = coiCountColonies(ga, gc, gs, 0.85, 9, 50, 1.5, local);
 check("local scale counts the small clump", near[3], 3);
 check("local scale counts the large clump", near[7], 3);
 
+// One round colony in a well is enough to size that well, which is the default:
+// colony size varies well to well and the plate median is only a fallback.
+one = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 50, 2, 2, 1, 0, 0, 1000, 500);
+check("a single colony sizes its own well", one[3], 100);
+check("and the other well keeps its own size", one[7], 400);
+
 // A cell with too few round colonies to trust falls back to the plate median
 // rather than inventing a scale from one particle.
 sparse = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 50, 2, 2, 99, 0, 0, 1000, 500);

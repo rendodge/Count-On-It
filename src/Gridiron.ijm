@@ -72,15 +72,20 @@ Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addMessage("The grid:");
 	Dialog.addNumber("Rows:", coiRecallNum("grid.rows", 8));
 	Dialog.addNumber("Columns:", coiRecallNum("grid.cols", 12));
-	// Both default to 0, so the wells tile the rectangle exactly and nothing is
-	// excluded. They still work if set: a particle must fall INSIDE a drawn
-	// well rectangle, and growth in a gap or border belongs to no well. But
-	// insetting is NOT how plate-rim junk is dealt with - the minimum colony
-	// size is, below.
+	// Same defaults as Croptactular's grid preview, and the SAME stored
+	// settings - both tools read coi.grid.gap and coi.grid.border - so the
+	// boxes you lined the wells up against in the cropper are the boxes that
+	// get counted here.
+	//
+	// They decide what is counted, not just what is drawn: a particle must
+	// fall INSIDE a drawn well rectangle, so growth in a gap or in the border
+	// belongs to no well and is counted nowhere. That is a useful second line
+	// against plate-rim debris, but it is not the first one - the smallest
+	// colony size below is.
 	Dialog.addNumber("Gap between wells (px, 0 = none):",
-	                 coiRecallNum("grid.gap", 0));
+	                 coiRecallNum("grid.gap", 10));
 	Dialog.addNumber("Border inset at the edges (px, 0 = none):",
-	                 coiRecallNum("grid.border", 0));
+	                 coiRecallNum("grid.border", 30));
 
 	Dialog.addMessage("What counts as a colony:");
 	// THE most important number in the tool, and the one that was wrong. It is
@@ -110,8 +115,16 @@ Dialog.create("GRIDIRON " + coiVersion());
 	                 newArray("a typical colony in the same well",
 	                          "a typical colony on the plate"),
 	                 coiRecall("grid.clump", "a typical colony in the same well"));
+	// 1, so every well that has a colony in it sizes its clumps against ITS
+	// OWN colony. Colony size varies well to well, and the plate median is
+	// only a fallback for a well with nothing round in it at all.
+	//
+	// The cost of 1 is that a lone "colony" which is really a merged pair
+	// doubles that well's scale and halves its clump estimates. Debris can no
+	// longer do this - it is below the minimum colony size - but a merged pair
+	// can. Raise this to 2 or 3 if a well's count looks halved.
 	Dialog.addNumber("   same well: round colonies needed before trusting it:",
-	                 coiRecallNum("grid.percell", 3));
+	                 coiRecallNum("grid.percell", 1));
 
 	Dialog.addNumber("Open iterations (removes thin reflections):",
 	                 coiRecallNum("grid.open", 3));

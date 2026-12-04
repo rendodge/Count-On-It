@@ -90,12 +90,17 @@ The rectangle defaults to the **whole image**, since Croptactular has already
 straightened and cropped each plate — SPACE alone accepts it. A box you adjust
 carries to the next image.
 
-**Gap and border default to 0**, so the wells tile the rectangle exactly. They
-still work if set — a particle must fall inside a drawn well rectangle, and
-anything in a gap or border belongs to no well — but **insetting is not how
-plate-rim junk is dealt with**; the smallest-colony size is. `coiCellRect` is
-the one definition of where a well is, used both to draw the grid and to decide
-membership, so what you see outlined is exactly what is counted.
+**Gap and border default to 10 and 30 — the same as Croptactular's grid
+preview, from the same stored settings.** Both tools read `coi.grid.gap` and
+`coi.grid.border`, so the boxes you lined the wells up against in the cropper
+are the boxes that get counted here.
+
+They decide what is counted, not just what is drawn: a particle must fall
+inside a drawn well rectangle, so growth in a gap or in the border belongs to
+no well and is counted nowhere. That is a useful second line against plate-rim
+debris, but **not the first one** — the smallest-colony size is. `coiCellRect`
+is the one definition of where a well is, used both to draw the grid and to
+decide membership, so what you see outlined is exactly what is counted.
 
 Wells too merged to count report **`N/A`** — see *How the counting works*
 below for the rule and the two settings behind it.
@@ -142,10 +147,15 @@ The scale is reported with every plate — `plate_scale_colonies` and
 `plate_scale_median_area`. **A total resting on one or two particles is worth a
 second look.**
 
-Colony size also varies across a crowded plate: colonies with room grow large,
-crowded ones stay small. The default **same well** mode takes a typical colony
-from each part of the plate separately, falling back to the plate median where
-there are too few colonies to trust.
+Colony size also varies well to well: colonies with room grow large, crowded
+ones stay small. The default **same well** mode sizes each well's clumps
+against that well's own typical colony, and **one round colony is enough** —
+the plate median is only a fallback for a well with nothing round in it at all.
+
+The cost of that is a lone "colony" which is really a merged pair: it doubles
+that well's scale and halves its clump estimates. Debris can no longer do this
+(it is below the minimum colony size) but a merged pair can. Raise *round
+colonies needed* to 2 or 3 if a well's count looks halved.
 
 Two rules 2beta applied invisibly are **gone**, not exposed as options — both
 made the counter guess where it had no basis to. It divided a clump by a

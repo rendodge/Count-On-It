@@ -376,12 +376,31 @@ function coiOpenAway(iterations){
 // typical colony area to estimate how many colonies it holds.
 
 var COI_SCALE_N    = 0;   // how many particles set the scale, last call
-var COI_SCALE_MEAN = 0;   // the area they agreed on
+var COI_SCALE_MIN  = 0;   // smallest of them
+var COI_SCALE_MEAN = 0;   // their mean area
+var COI_SCALE_MAX  = 0;   // largest of them
 
-function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect){
+// clumpMode:
+//   "large"   - v2's rule. A big clump is divided by (max + mean) / 2, i.e. by
+//               a LARGER than typical colony, after subtracting one standard
+//               deviation. Both steps push the estimate down, which is why a
+//               blob plainly holding four or five colonies comes out as 2.
+//   "typical" - divide by the mean area of the round colonies, nothing
+//               subtracted. The straightforward estimator: blob area over
+//               typical colony area.
+//
+// dropBelowSmallest:
+//   true  - v2's rule. A particle that is not round AND smaller than the
+//           smallest round colony counts as 0. This is a SECOND size filter,
+//           independent of the Min Size already applied by Analyze Particles,
+//           and it is why small colonies disappear without explanation.
+//   false - such a particle counts as 1. It passed the size filter the
+//           operator set, so it is taken at face value.
+
+function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect,
+                          clumpMode, dropBelowSmallest){
 	out = newArray(areas.length);          // zeros
-	COI_SCALE_N = 0;
-	COI_SCALE_MEAN = 0;
+	COI_SCALE_N = 0; COI_SCALE_MIN = 0; COI_SCALE_MEAN = 0; COI_SCALE_MAX = 0;
 	if(areas.length == 0) return out;
 
 	// Areas of the particles round enough to be taken as single colonies.
@@ -400,39 +419,34 @@ function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect){
 	circAreas = Array.trim(circAreas, n);
 	Array.getStatistics(circAreas, aMin, aMax, aMean, aSD);
 
-	// Recorded so the caller can judge how much to trust the result. The clump
-	// estimate divides a big particle's area by a typical colony's, so if the
-	// particles that set the scale were not colonies at all - rim reflections,
-	// say - every clump is inflated by the same mistake. A scale set by two or
-	// three small particles is worth a second look.
-	COI_SCALE_N = n;
-	COI_SCALE_MEAN = aMean;
-
 	// With exactly ONE round particle the sample standard deviation divides by
-	// n-1 = 0 and comes back NaN, which then poisons the clump branch below:
-	// round((area - NaN) / MLG) is NaN, the total is NaN, and NaN is what gets
-	// written to the counts file. v2 had the same hole; it shows up now because
-	// the circularity filter is actually applied, so fewer particles qualify.
+	// n-1 = 0 and comes back NaN, which then poisons the clump branch below.
 	// One sample has no spread, so zero is the right value.
 	if(isNaN(aSD)) aSD = 0;
 
+	COI_SCALE_N = n; COI_SCALE_MIN = aMin; COI_SCALE_MEAN = aMean; COI_SCALE_MAX = aMax;
+
 	MSM = (aMin + aMean) / 2;              // a small colony
 	MLG = (aMax + aMean) / 2;              // a large one
-
-	// Degenerate areas would divide by zero and give Infinity.
 	if(MSM <= 0) MSM = 1;
 	if(MLG <= 0) MLG = 1;
+	if(aMean <= 0) aMean = 1;
 
 	for(i = 0; i < areas.length; i++){
 		out[i] = 1;
 		if(circs[i] >= minMeanCirc){
 			out[i] = 1;                    // round: one colony
+		} else if(clumpMode == "typical"){
+			out[i] = round(areas[i] / aMean);
 		} else {
 			if(areas[i] < MLG * 0.5) out[i] = round(areas[i] / MSM);
 			else                     out[i] = round((areas[i] - aSD) / MLG);
 		}
 		if((out[i] <= 0) && (areas[i] >= aMin)) out[i] = 1;
-		if((out[i] <= 0) && (areas[i] <  aMin)) out[i] = 0;
+		if((out[i] <= 0) && (areas[i] <  aMin)){
+			if(dropBelowSmallest) out[i] = 0;
+			else                  out[i] = 1;
+		}
 		if(aspects[i] > maxAspect)              out[i] = 0;   // too elongated
 	}
 	return out;

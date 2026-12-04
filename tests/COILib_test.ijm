@@ -146,19 +146,42 @@ getDimensions(w, h, c, s, fr);
 check("portrait rotated to landscape", "" + w + "x" + h, "400x200");
 close();
 
+// -- the two rules v2 applied invisibly ---------------------------------------
+ones = newArray(1, 1, 1);
+
+// Why a blob plainly holding four colonies was reported as 2: v2 divides a big
+// clump by (max + mean) / 2 - a LARGER than typical colony - after subtracting
+// a standard deviation. circAreas = [80,120]: mean 100, sd 28.2843, MLG 110.
+//   2beta:   round((500 - 28.2843) / 110) = 4
+//   typical: round(500 / 100)              = 5
+check("2beta divides clumps by a large colony",
+      counted(newArray(80,120,500), newArray(0.9,0.9,0.4), ones), "1,1,4");
+check("typical divides by the mean colony",
+      countedTypical(newArray(80,120,500), newArray(0.9,0.9,0.4), ones), "1,1,5");
+
+// Why small colonies vanish: v2 drops anything not round that is smaller than
+// the smallest round colony, whatever Min Size said. 40 is below the smallest
+// round colony (80), so 2beta zeroes it; keeping it counts it as one.
+check("2beta drops the small particle",
+      counted(newArray(80,120,40), newArray(0.9,0.9,0.4), ones), "1,1,0");
+check("keeping small particles counts it",
+      countedKeepSmall(newArray(80,120,40), newArray(0.9,0.9,0.4), ones), "1,1,1");
+
 // -- how the scale was set ----------------------------------------------------
 // A plate of rim reflections counted as dozens of colonies because a few
 // fragments passed the roundness test and defined what "one colony" meant.
 // The counter cannot tell a fragment from a colony, so it reports how thin the
 // evidence was and leaves the judgement to the operator.
-sc = coiCountColonies(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1), 0.85, 2.5);
+sc = coiCountColonies(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1), 0.85, 2.5, "large", true);
 check("scale particle count reported", COI_SCALE_N, 3);
 check("scale mean area reported", COI_SCALE_MEAN, 100);
+check("scale min area reported", COI_SCALE_MIN, 100);
+check("scale max area reported", COI_SCALE_MAX, 100);
 
-sc = coiCountColonies(newArray(500,900), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5);
+sc = coiCountColonies(newArray(500,900), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5, "large", true);
 check("thin scale is visible", COI_SCALE_N, 1);
 
-sc = coiCountColonies(newArray(300,400), newArray(0.2,0.3), newArray(1,1), 0.85, 2.5);
+sc = coiCountColonies(newArray(300,400), newArray(0.2,0.3), newArray(1,1), 0.85, 2.5, "large", true);
 check("no scale at all", COI_SCALE_N, 0);
 
 // -- reflections off the plate rim --------------------------------------------
@@ -256,12 +279,21 @@ close();
 // arithmetic, not read back from this implementation. ImageJ's
 // Array.getStatistics uses the SAMPLE (n-1) standard deviation - verified -
 // which matters for the clump branch.
-function counted(areas, circs, aspects){
-	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5);
+function counted(areas, circs, aspects){        // 2beta rules
+	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, "large", true);
 	return String.join(c, ",");
 }
 function totalled(areas, circs, aspects){
-	return coiSum(coiCountColonies(areas, circs, aspects, 0.85, 2.5));
+	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, "large", true);
+	return coiSum(c);
+}
+function countedTypical(areas, circs, aspects){
+	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, "typical", true);
+	return String.join(c, ",");
+}
+function countedKeepSmall(areas, circs, aspects){
+	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, "large", false);
+	return String.join(c, ",");
 }
 
 ones = newArray(1, 1, 1);
@@ -317,11 +349,11 @@ check("one round particle totals",
       totalled(newArray(500,900), newArray(0.9,0.3), newArray(1,1)), 3);
 
 // Zero areas would divide by zero; guarded so the result stays finite.
-zeroed = coiCountColonies(newArray(0,0), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5);
+zeroed = coiCountColonies(newArray(0,0), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5, "large", true);
 check("zero areas stay finite", isNaN(zeroed[1]), 0);
 
 empty = newArray(0);        // genuinely empty: length 0
-emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5);
+emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5, "large", true);
 check("empty input", emptyOut.length, 0);
 
 // -----------------------------------------------------------------------------

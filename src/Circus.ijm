@@ -55,6 +55,18 @@ Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addNumber("Round enough to be one colony (circularity):",
 	                 coiPrefGetNum("circus.meancirc", 0.85));
 
+	// How a blob is turned into a number of colonies. v2 divided by a
+	// larger-than-typical colony and subtracted a standard deviation first,
+	// which is why a blob plainly holding four came out as 2.
+	Dialog.addChoice("Estimate clumps by dividing by:",
+	                 newArray("typical colony area", "large colony area (2beta)"),
+	                 coiPrefGet("circus.clump", "typical colony area"));
+
+	// v2 silently applied a SECOND size filter: anything not round and smaller
+	// than the smallest round colony was dropped, whatever Min Size said.
+	Dialog.addCheckbox("Drop particles smaller than the smallest round colony (2beta)",
+	                   coiPrefGetNum("circus.dropsmall", 0));
+
 	// Reflections off the plate rim are as bright as colonies, so no threshold
 	// separates them - but they are only a few pixels WIDE however long they
 	// run, and a morphological Open deletes anything thinner than its
@@ -90,6 +102,10 @@ maxSize    = String.trim(Dialog.getString());
 minCirc    = Dialog.getNumber();
 maxAspect  = Dialog.getNumber();
 meanCirc   = Dialog.getNumber();
+clumpPick  = Dialog.getChoice();
+dropSmall  = Dialog.getCheckbox();
+clumpMode  = "typical";
+if(startsWith(clumpPick, "large")) clumpMode = "large";
 openIters  = Dialog.getNumber();
 rimReject  = Dialog.getCheckbox();
 rimElong   = Dialog.getNumber();
@@ -105,6 +121,8 @@ coiPrefSet("circus.maxsize", maxSize);
 coiPrefSet("circus.mincirc", minCirc);
 coiPrefSet("circus.maxaspect", maxAspect);
 coiPrefSet("circus.meancirc", meanCirc);
+coiPrefSet("circus.clump", clumpPick);
+coiPrefSet("circus.dropsmall", dropSmall);
 coiPrefSet("circus.open", openIters);
 coiPrefSet("circus.rimreject", rimReject);
 coiPrefSet("circus.rimelong", rimElong);
@@ -159,7 +177,8 @@ csv = outDir + "Circus-counts.csv";
 coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
                  "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
                  "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"
-                 + "scale_particles,scale_mean_area,largest_clump,rim_streaks,notes");
+                 + "clump_mode,drop_small,scale_particles,scale_min_area,scale_mean_area,"
+                 + "scale_max_area,largest_clump,rim_streaks,notes");
 
 
 // --------------------------------------------------------------- the batch --
@@ -266,7 +285,8 @@ for(n = 0; n < list.length; n++){
 						j++;
 					}
 				}
-				kept = coiCountColonies(kAreas, kCircs, kAspects, meanCirc, maxAspect);
+				kept = coiCountColonies(kAreas, kCircs, kAspects, meanCirc, maxAspect,
+				                        clumpMode, dropSmall);
 				// Put the kept counts back where they came from, so the overlay
 				// labels line up with the ROI manager.
 				counts = newArray(streaks.length);
@@ -275,7 +295,8 @@ for(n = 0; n < list.length; n++){
 					if(streaks[k] == 0){ counts[k] = kept[j]; j++; }
 				}
 			} else {
-				counts = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect);
+				counts = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect,
+				                          clumpMode, dropSmall);
 			}
 			nStreaks = coiSum(streaks);
 			total   = coiSum(counts);
@@ -309,7 +330,9 @@ for(n = 0; n < list.length; n++){
 		Dialog.createNonBlocking("CIRCUS  " + counter + list[n]);
 		Dialog.addMessage("Counted " + total + " colonies from " + nResults + " particles.\n" +
 		                  nStreaks + " discarded as reflections off the rim (magenta).\n" +
-		                  "Scale set by " + COI_SCALE_N + " particle(s).");
+		                  "Scale set by " + COI_SCALE_N + " round particle(s): area " +
+		                  d2s(COI_SCALE_MIN, 0) + " / " + d2s(COI_SCALE_MEAN, 0) + " / " +
+		                  d2s(COI_SCALE_MAX, 0) + " (min/mean/max).");
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
 		Dialog.show();
@@ -330,8 +353,9 @@ for(n = 0; n < list.length; n++){
 		      coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 		      minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
 		      maxAspect + "," + meanCirc + "," + openIters + "," +
-		      COI_SCALE_N + "," + d2s(COI_SCALE_MEAN, 1) + "," + biggest + "," +
-		      nStreaks + "," +
+		      coiCsvEscape(clumpMode) + "," + dropSmall + "," +
+		      COI_SCALE_N + "," + d2s(COI_SCALE_MIN, 1) + "," + d2s(COI_SCALE_MEAN, 1) + "," +
+		      d2s(COI_SCALE_MAX, 1) + "," + biggest + "," + nStreaks + "," +
 		      coiCsvEscape(notes);
 		coiCsvAppend(csv, row);
 		grand = grand + total;

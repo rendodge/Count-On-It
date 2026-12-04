@@ -146,6 +146,21 @@ getDimensions(w, h, c, s, fr);
 check("portrait rotated to landscape", "" + w + "x" + h, "400x200");
 close();
 
+// -- how the scale was set ----------------------------------------------------
+// A plate of rim reflections counted as dozens of colonies because a few
+// fragments passed the roundness test and defined what "one colony" meant.
+// The counter cannot tell a fragment from a colony, so it reports how thin the
+// evidence was and leaves the judgement to the operator.
+sc = coiCountColonies(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1), 0.85, 2.5);
+check("scale particle count reported", COI_SCALE_N, 3);
+check("scale mean area reported", COI_SCALE_MEAN, 100);
+
+sc = coiCountColonies(newArray(500,900), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5);
+check("thin scale is visible", COI_SCALE_N, 1);
+
+sc = coiCountColonies(newArray(300,400), newArray(0.2,0.3), newArray(1,1), 0.85, 2.5);
+check("no scale at all", COI_SCALE_N, 0);
+
 // -- opening away thin reflections --------------------------------------------
 // A colony and a reflection off the plate rim are equally bright, so no
 // threshold separates them. They differ in WIDTH, and an Open deletes anything

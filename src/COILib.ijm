@@ -375,8 +375,13 @@ function coiOpenAway(iterations){
 // particle much larger than that is a clump, and its area is divided by a
 // typical colony area to estimate how many colonies it holds.
 
+var COI_SCALE_N    = 0;   // how many particles set the scale, last call
+var COI_SCALE_MEAN = 0;   // the area they agreed on
+
 function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect){
 	out = newArray(areas.length);          // zeros
+	COI_SCALE_N = 0;
+	COI_SCALE_MEAN = 0;
 	if(areas.length == 0) return out;
 
 	// Areas of the particles round enough to be taken as single colonies.
@@ -394,6 +399,14 @@ function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect){
 
 	circAreas = Array.trim(circAreas, n);
 	Array.getStatistics(circAreas, aMin, aMax, aMean, aSD);
+
+	// Recorded so the caller can judge how much to trust the result. The clump
+	// estimate divides a big particle's area by a typical colony's, so if the
+	// particles that set the scale were not colonies at all - rim reflections,
+	// say - every clump is inflated by the same mistake. A scale set by two or
+	// three small particles is worth a second look.
+	COI_SCALE_N = n;
+	COI_SCALE_MEAN = aMean;
 
 	// With exactly ONE round particle the sample standard deviation divides by
 	// n-1 = 0 and comes back NaN, which then poisons the clump branch below:

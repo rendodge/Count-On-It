@@ -62,6 +62,13 @@ Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addNumber("Open iterations (removes thin reflections):",
 	                 coiPrefGetNum("circus.open", 0));
 
+	// Drawing the circle exactly inside the rim on every plate is fiddly, and
+	// the rim is where the reflections are. This pulls the analysed circle in
+	// from the one you draw, by a percentage of its diameter, so the drawing
+	// can be rough and the margin is identical on every plate in the batch.
+	Dialog.addNumber("Inset the plate circle (% of diameter):",
+	                 coiPrefGetNum("circus.inset", 0));
+
 	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
 	                 coiPrefGet("circus.method", "watershed"));
 	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
@@ -79,6 +86,7 @@ minCirc    = Dialog.getNumber();
 maxAspect  = Dialog.getNumber();
 meanCirc   = Dialog.getNumber();
 openIters  = Dialog.getNumber();
+insetPct   = Dialog.getNumber();
 method     = Dialog.getChoice();
 channel    = Dialog.getChoice();
 plateMM    = Dialog.getNumber();
@@ -91,6 +99,7 @@ coiPrefSet("circus.mincirc", minCirc);
 coiPrefSet("circus.maxaspect", maxAspect);
 coiPrefSet("circus.meancirc", meanCirc);
 coiPrefSet("circus.open", openIters);
+coiPrefSet("circus.inset", insetPct);
 coiPrefSet("circus.method", method);
 coiPrefSet("circus.channel", channel);
 coiPrefSet("circus.plate", plateMM);
@@ -140,7 +149,8 @@ coiPrefSet("circus.outdir", outDir);
 csv = outDir + "Circus-counts.csv";
 coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
                  "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
-                 "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,notes");
+                 "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"
+                 + "inset_pct,scale_particles,scale_mean_area,largest_clump,notes");
 
 
 // --------------------------------------------------------------- the batch --
@@ -178,7 +188,7 @@ for(n = 0; n < list.length; n++){
 			getDimensions(iw, ih, ich, isl, ifr);
 			makeOval((iw / 2) - 0.45 * ih, 0.05 * ih, 0.9 * ih, 0.9 * ih);
 		} else {
-			makeOval(plateX, plateY, plateW, plateH);
+			makeOval(plateX, plateY, plateW, plateH);   // as drawn, not the inset
 		}
 		setTool("oval");
 		showStatus("CIRCUS " + counter + "put the circle on the plate, then OK");
@@ -187,6 +197,13 @@ for(n = 0; n < list.length; n++){
 		if(selectionType() != 1 && selectionType() != 0)
 			exit("A circular selection is needed to mark the plate.");
 		getSelectionBounds(plateX, plateY, plateW, plateH);
+
+		// The circle actually analysed. Everything downstream uses these, and
+		// the receipt draws them, so what was counted is visible on the image.
+		inset = plateW * insetPct / 200;
+		useX = plateX + inset;  useY = plateY + inset;
+		useW = plateW - 2 * inset;  useH = plateH - 2 * inset;
+		if(useW <= 0 || useH <= 0) exit("The inset is larger than the plate circle.");
 
 		// A clean copy to compose the receipt against.
 		run("Select None");
@@ -211,11 +228,12 @@ for(n = 0; n < list.length; n++){
 		setThreshold(lowCut, highCut);
 
 		// --- 4. find the particles -------------------------------------------
-		makeOval(plateX, plateY, plateW, plateH);
+		makeOval(useX, useY, useW, useH);
 		if(method == "watershed") circusWatershed();
 		else                      circusPuddle();
 
 		// --- 5. count them ----------------------------------------------------
+		biggest = 0;
 		if(nResults == 0){
 			counts = newArray(0);
 			total  = 0;
@@ -226,6 +244,7 @@ for(n = 0; n < list.length; n++){
 			aspects = coiResultsColumn("AR");
 			counts  = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect);
 			total   = coiSum(counts);
+			for(k = 0; k < counts.length; k++) if(counts[k] > biggest) biggest = counts[k];
 			if(total <= 0) notes = "colonies not detected";
 			else           coiMarkColonies(counts);
 		}
@@ -234,10 +253,10 @@ for(n = 0; n < list.length; n++){
 		selectWindow(title);
 		if(total > 0) roiManager("Show All");
 		run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
-		makeOval(plateX, plateY, plateW, plateH);
+		makeOval(useX, useY, useW, useH);
 		run("Overlay Options...", "stroke=black width=3 fill=none");
 		Overlay.addSelection;
-		run("Set Scale...", "distance=" + plateW + " known=" + plateMM + " unit=mm");
+		run("Set Scale...", "distance=" + useW + " known=" + plateMM + " unit=mm");
 		coiStampReceipt(list[n], "Colonies counted = " + total, BAND);
 
 		// --- 7. accept, redo, or stop ------------------------------------------
@@ -273,7 +292,9 @@ for(n = 0; n < list.length; n++){
 		      lowCut + "," + highCut + "," +
 		      coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
 		      minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
-		      maxAspect + "," + meanCirc + "," + openIters + "," + coiCsvEscape(notes);
+		      maxAspect + "," + meanCirc + "," + openIters + "," + insetPct + "," +
+		      COI_SCALE_N + "," + d2s(COI_SCALE_MEAN, 1) + "," + biggest + "," +
+		      coiCsvEscape(notes);
 		coiCsvAppend(csv, row);
 		grand = grand + total;
 
@@ -298,7 +319,7 @@ function circusWatershed(){
 	run("Gaussian Blur...", "sigma=2");
 	run("Make Binary");
 	coiOpenAway(openIters);
-	makeOval(plateX, plateY, plateW, plateH);
+	makeOval(useX, useY, useW, useH);
 	run("Watershed");
 	// Set here rather than once at the start, as v2 did, so the columns the
 	// counter reads are guaranteed to exist for this call.
@@ -328,7 +349,7 @@ function circusPuddle(){
 	getThreshold(puddleLow, puddleHigh);
 	setThreshold(puddleLow, puddleHigh);
 	run("Convert to Mask");
-	makeOval(plateX, plateY, plateW, plateH);
+	makeOval(useX, useY, useW, useH);
 	run("Set Measurements...",
 	    "area center perimeter shape display redirect=None decimal=3");
 	run("Analyze Particles...",

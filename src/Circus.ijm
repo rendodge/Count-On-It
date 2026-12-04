@@ -39,59 +39,59 @@ Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addChoice("Source:", newArray("Batch entire folder",
 	                                     "Start from current image",
 	                                     "Process single image"),
-	                 coiPrefGet("circus.source", "Batch entire folder"));
-	Dialog.addDirectory("Images from:", coiPrefGet("circus.srcdir", ""));
-	Dialog.addDirectory("Receipts to:",  coiPrefGet("circus.outdir", ""));
+	                 coiRecall("circus.source", "Batch entire folder"));
+	Dialog.addDirectory("Images from:", coiRecall("circus.srcdir", ""));
+	Dialog.addDirectory("Receipts to:",  coiRecall("circus.outdir", ""));
 
 	Dialog.addMessage("Particle filter:");
-	Dialog.addNumber("Min size (px):", coiPrefGetNum("circus.minsize", 100));
-	Dialog.addString("Max size (px):", coiPrefGet("circus.maxsize", "Infinity"), 10);
-	Dialog.addNumber("Min circularity:", coiPrefGetNum("circus.mincirc", 0.5));
-	Dialog.addNumber("Max aspect ratio:", coiPrefGetNum("circus.maxaspect", 2.5));
+	Dialog.addNumber("Min size (px):", coiRecallNum("circus.minsize", 25));
+	Dialog.addString("Max size (px):", coiRecall("circus.maxsize", "Infinity"), 10);
+	Dialog.addNumber("Min circularity:", coiRecallNum("circus.mincirc", 0.5));
+	Dialog.addNumber("Max aspect ratio:", coiRecallNum("circus.maxaspect", 2.5));
 
 	Dialog.addMessage("Counting:");
 	// v2 hard-coded this at 0.85 where nobody could see it, yet it decides which
 	// particles set the scale for every clump estimate on the plate.
 	Dialog.addNumber("Round enough to be one colony (circularity):",
-	                 coiPrefGetNum("circus.meancirc", 0.85));
+	                 coiRecallNum("circus.meancirc", 0.85));
 
 	// How a blob is turned into a number of colonies. v2 divided by a
 	// larger-than-typical colony and subtracted a standard deviation first,
 	// which is why a blob plainly holding four came out as 2.
 	Dialog.addChoice("Estimate clumps by dividing by:",
 	                 newArray("typical colony area", "large colony area (2beta)"),
-	                 coiPrefGet("circus.clump", "typical colony area"));
+	                 coiRecall("circus.clump", "typical colony area"));
 
 	// v2 silently applied a SECOND size filter: anything not round and smaller
 	// than the smallest round colony was dropped, whatever Min Size said.
 	Dialog.addCheckbox("Drop particles smaller than the smallest round colony (2beta)",
-	                   coiPrefGetNum("circus.dropsmall", 0));
+	                   coiRecallNum("circus.dropsmall", 0));
 
 	// Reflections off the plate rim are as bright as colonies, so no threshold
 	// separates them - but they are only a few pixels WIDE however long they
 	// run, and a morphological Open deletes anything thinner than its
 	// structuring element. 0 disables it, which is what 2beta did.
 	Dialog.addNumber("Open iterations (removes thin reflections):",
-	                 coiPrefGetNum("circus.open", 0));
+	                 coiRecallNum("circus.open", 2));
 
 	// Reflections off the plate wall run ALONG the rim; a colony sitting on the
 	// rim does not point anywhere in particular. Elongated particles near the
 	// edge whose long axis follows the tangent are discarded, so rim colonies
 	// survive and rim streaks do not.
 	Dialog.addCheckbox("Discard streaks that follow the rim",
-	                   coiPrefGetNum("circus.rimreject", 1));
+	                   coiRecallNum("circus.rimreject", 1));
 	Dialog.addNumber("   streak must be this elongated:",
-	                 coiPrefGetNum("circus.rimelong", 2.0));
+	                 coiRecallNum("circus.rimelong", 2.0));
 	Dialog.addNumber("   within this many degrees of the rim:",
-	                 coiPrefGetNum("circus.rimtol", 25));
+	                 coiRecallNum("circus.rimtol", 25));
 
 
 	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
-	                 coiPrefGet("circus.method", "watershed"));
+	                 coiRecall("circus.method", "watershed"));
 	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
-	                 coiPrefGet("circus.channel", "grays"));
-	Dialog.addNumber("Plate diameter (mm):", coiPrefGetNum("circus.plate", 88));
-	Dialog.addString("Receipt suffix:", coiPrefGet("circus.suffix", "-COI-Receipt"), 16);
+	                 coiRecall("circus.channel", "grays"));
+	Dialog.addNumber("Plate diameter (mm):", coiRecallNum("circus.plate", 88));
+	Dialog.addString("Receipt suffix:", coiRecall("circus.suffix", "-COI-Receipt"), 16);
 Dialog.show();
 
 source     = Dialog.getChoice();

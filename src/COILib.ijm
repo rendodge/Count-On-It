@@ -73,6 +73,58 @@ function coiPrefSet(key, value){
 }
 
 
+// ------------------------------------------------- this launch of Fiji --
+// Settings should carry from one run to the next while Fiji is open, but a
+// relaunch should start from the built-in defaults rather than from whatever
+// was tried last week.
+//
+// ij.Prefs cannot tell the difference: it is written to disk and survives a
+// restart, which is the whole point of it. The JVM's own start time can - it
+// is fixed for as long as Fiji is running and different every launch. So the
+// last start time seen is kept in Prefs, and a value that does not match means
+// this is a new launch.
+
+var COI_FRESH = -1;        // -1 not yet determined, 1 new launch, 0 same one
+
+function coiFreshLaunch(){
+	if(COI_FRESH >= 0) return COI_FRESH;
+
+	started = "" + eval("script",
+		"java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime();");
+
+	// If that could not be read, keep the remembered settings rather than
+	// resetting someone's dialog on every run.
+	if(parseFloat(started) <= 0 || isNaN(parseFloat(started))){
+		COI_FRESH = 0;
+		return COI_FRESH;
+	}
+
+	// Assigned first on purpose: an expression that STARTS with a call to a
+	// string-returning user function is parsed numerically by IJ1 and fails
+	// with "Numeric return value expected". build.py refuses this pattern.
+	seen = coiPrefGet("jvm", "");
+	if(seen == started){
+		COI_FRESH = 0;
+	} else {
+		COI_FRESH = 1;
+		coiPrefSet("jvm", started);
+	}
+	return COI_FRESH;
+}
+
+function coiRecall(key, dflt){
+	// The remembered value while Fiji stays open; the built-in default after a
+	// relaunch.
+	if(coiFreshLaunch() == 1) return "" + dflt;
+	return coiPrefGet(key, dflt);
+}
+
+function coiRecallNum(key, dflt){
+	if(coiFreshLaunch() == 1) return dflt;
+	return coiPrefGetNum(key, dflt);
+}
+
+
 // --------------------------------------------------------------- file lists --
 // One extension list for the whole suite, and ONE pass over it. v2 counted
 // matching files in one pass and copied them in a second pass with a different

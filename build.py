@@ -116,6 +116,97 @@ def split_args(text: str, start: int):
     return None
 
 
+RETURN_STMT = re.compile(r'\breturn\b([^;]*);')
+
+
+def string_returning(text: str) -> set:
+    """User functions that can return a string.
+
+    Heuristic: a function whose body has a `return` carrying a double quote, or
+    returning a call to another such function. Good enough to tell coiVersion()
+    from coiFreshLaunch(), which is the distinction that matters - the IJ1 trap
+    below only bites for string returns.
+    """
+    names, bodies = set(), {}
+    for m in FUNC_DEF.finditer(text):
+        name = m.group(1)
+        start = text.find("{", m.end())
+        if start < 0:
+            continue
+        depth, i = 0, start
+        while i < len(text):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        bodies[name] = text[start:i]
+
+    for name, body in bodies.items():
+        if any('"' in r for r in RETURN_STMT.findall(strip_comments_block(body))):
+            names.add(name)
+    # one pass of propagation: returning another string function's result
+    for name, body in bodies.items():
+        for r in RETURN_STMT.findall(strip_comments_block(body)):
+            if any(re.search(rf'\b{re.escape(s)}\s*\(', r) for s in names):
+                names.add(name)
+    return names
+
+
+def strip_comments_block(text: str) -> str:
+    return "\n".join(strip_comments(l) for l in text.split("\n"))
+
+
+def lint_expression_starts(text: str, label: str) -> list:
+    """An expression that STARTS with a string-returning user function.
+
+    IJ1 parses it numerically and dies with "Numeric return value expected":
+
+        v = strfn() + "a"      if(strfn() == "S")      return strfn() + "a"
+        takes(strfn() + "a")
+
+    A leading literal, or assigning the call first, avoids it. Built-in
+    arguments are safe. See the session notes for the experiment.
+    """
+    strfns = string_returning(text)
+    if not strfns:
+        return []
+    names = "|".join(sorted(map(re.escape, strfns), key=len, reverse=True))
+    call = re.compile(rf'\b({names})\s*\(')
+    flat = strip_comments_block(text)
+    problems = []
+
+    for m in call.finditer(flat):
+        # Does this call OPEN an expression?
+        before = flat[: m.start()].rstrip()
+        if not before:
+            continue
+        opener = before[-1]
+        starts_expression = opener in "=(,"
+        if opener == "=" and before[-2:] in ("==", "!=", "<=", ">="):
+            starts_expression = False
+        if before.endswith("return"):
+            starts_expression = True
+        if not starts_expression:
+            continue
+
+        split = split_args(flat, m.end() - 1)
+        if not split:
+            continue
+        after = flat[split[1]:].lstrip()
+        if after[:1] in ("+", "=", "!", "<", ">", "-", "*", "/"):
+            line = flat[: m.start()].count("\n") + 1
+            problems.append(
+                f"{label}:{line}: an expression starts with {m.group(1)}(...), which returns "
+                f"a string, and continues with '{after[:2].strip()}'. IJ1 parses that "
+                f'numerically and fails with "Numeric return value expected". Assign it to a '
+                f'variable first, or start the expression with "" + .'
+            )
+    return problems
+
+
 def lint_nested_calls(text: str, label: str) -> list:
     """Catch the IJ1 parsing trap this project hit in Croptactular's CSV row.
 
@@ -223,6 +314,7 @@ def main():
         built[tool] = text
         problems += lint(text, tool.stem)
         problems += lint_nested_calls(text, tool.stem)
+        problems += lint_expression_starts(text, tool.stem)
         depth = brace_depth(text)
         if depth != 0:
             problems.append(f"{tool.stem}: braces do not balance (depth {depth:+d})")

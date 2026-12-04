@@ -59,6 +59,22 @@ check("trims spaces",     coiDirPath("  /a/b  "),    "/a/b" + sep);
 check("empty stays empty", coiDirPath(""),           "");
 check("spaces are empty",  coiDirPath("   "),        "");
 
+// -- this launch of Fiji ------------------------------------------------------
+// Each test run is a new JVM, so the first call must report a fresh launch,
+// and it must be stable afterwards (the answer is cached - asking twice and
+// getting different answers would reset half a dialog).
+check("a new JVM is a fresh launch", coiFreshLaunch(), 1);
+check("the answer is stable", coiFreshLaunch(), 1);
+
+// On a fresh launch the built-in default wins over anything remembered.
+coiPrefSet("testkey", 999);
+check("fresh launch ignores the remembered value", coiRecallNum("testkey", 7), 7);
+check("fresh launch ignores remembered text", coiRecall("testkey2", "builtin"), "builtin");
+
+// ...but the value really is in Prefs, and would be used in a continuing
+// session. Proven by reading it directly rather than through coiRecall.
+check("the remembered value is still there", coiPrefGetNum("testkey", 0), 999);
+
 // -- a fresh file per run -----------------------------------------------------
 stamp = coiFileStamp();
 check("file stamp length", lengthOf(stamp), 15);          // YYYYMMDD-HHMMSS

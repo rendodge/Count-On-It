@@ -207,6 +207,31 @@ def lint_expression_starts(text: str, label: str) -> list:
     return problems
 
 
+COMPOUND = re.compile(r'([+\-*/])=\s*([A-Za-z_]\w*)\s*\(')
+
+
+def lint_compound_assign(text: str, label: str) -> list:
+    """`x += userfn()` is rejected by IJ1 with "'=' expected".
+
+    `x += 2`, `x += arr[0]` and even `x += (userfn())` are all fine - it is a
+    bare call as the right-hand side of a compound assignment that the parser
+    will not take. Built-in calls are fine, so only user functions are flagged.
+    """
+    user = set(FUNC_DEF.findall(text))
+    if not user:
+        return []
+    problems = []
+    for lineno, raw in enumerate(strip_comments_block(text).split("\n"), 1):
+        for op, name in COMPOUND.findall(raw):
+            if name in user:
+                problems.append(
+                    f"{label}:{lineno}: '{op}= {name}(...)' - IJ1 rejects a bare user-function "
+                    f"call after a compound assignment with \"'=' expected\". "
+                    f"Write it out: x = x {op} {name}(...)."
+                )
+    return problems
+
+
 def lint_nested_calls(text: str, label: str) -> list:
     """Catch the IJ1 parsing trap this project hit in Croptactular's CSV row.
 
@@ -315,6 +340,7 @@ def main():
         problems += lint(text, tool.stem)
         problems += lint_nested_calls(text, tool.stem)
         problems += lint_expression_starts(text, tool.stem)
+        problems += lint_compound_assign(text, tool.stem)
         depth = brace_depth(text)
         if depth != 0:
             problems.append(f"{tool.stem}: braces do not balance (depth {depth:+d})")

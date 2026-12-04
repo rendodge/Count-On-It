@@ -49,6 +49,19 @@ def main():
     )
     print(output)
 
+    # IJ1 parses a function body only when it is CALLED, so a function the suite
+    # never exercises is never syntax-checked either - three parse errors have
+    # reached the GUI that way. Name the untested ones rather than let the gap
+    # sit invisible behind a green run.
+    lib = (ROOT / "src" / "COILib.ijm").read_text(encoding="utf-8")
+    defined = re.findall(r"^function\s+(\w+)\s*\(", lib, re.M)
+    uncalled = [f for f in defined if not re.search(rf"\b{f}\s*\(", test.replace(f"function {f}(", ""))]
+    if uncalled:
+        print("\nNOT EXERCISED BY THESE TESTS (so not parse-checked either):")
+        for f in sorted(uncalled):
+            print("   " + f)
+        print("These are only checked when Fiji runs them.")
+
     if "ALL" in output and "PASSED" in output:
         return 0
     print("\n--- tests did not report a clean pass ---")

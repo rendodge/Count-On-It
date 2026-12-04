@@ -405,6 +405,34 @@ empty = newArray(0);        // genuinely empty: length 0
 emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5, "large", true);
 check("empty input", emptyOut.length, 0);
 
+// -- smoke calls --------------------------------------------------------------
+// Not assertions about behaviour so much as a guarantee that these bodies are
+// PARSED. IJ1 parses a function only when it is called, so an untested
+// function is an unchecked one, and three parse errors have reached the GUI
+// that way.
+st = coiStamp();
+check("stamp looks like a date", lengthOf(st), 19);
+exts = coiImageExtensions();
+check("extension list", exts.length, 7);
+check("pref default", coiPrefGet("nosuchkey", "fallback"), "fallback");
+
+run("Clear Results");
+setResult("Area", 0, 11); setResult("Area", 1, 22);
+updateResults();
+col = coiResultsColumn("Area");
+check("results column read", "" + col[0] + "," + col[1], "11,22");
+run("Clear Results");
+
+newImage("rgb", "RGB black", 60, 60, 1);
+kept = coiPickChannel("rgb", "green");
+check("channel split returns a title", kept, "rgb (green)");
+close("*");
+
+newImage("gray", "8-bit black", 60, 60, 1);
+same = coiPickChannel("gray", "grays");
+check("grays keeps the title", same, "gray");
+close("*");
+
 // -----------------------------------------------------------------------------
 print("");
 if(FAILED == 0) print("ALL " + RAN + " CHECKS PASSED");

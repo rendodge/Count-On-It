@@ -255,49 +255,6 @@ function coiNormalizeAngle(a){
 }
 
 
-// --------------------------------------------------------- the receipt table --
-// A live table the operator watches while a batch runs. Fixed column order so
-// the tools all look the same and the columns can be read back reliably.
-//
-// CURRENTLY UNUSED. Croptactular reports through showStatus() instead, because
-// a window that opens on every run is a window the operator has to close. Kept
-// pending the same decision for Circus and Gridiron - if they also use the
-// status bar, delete this whole section rather than shipping it dead.
-
-function coiLogOpen(title){
-	Table.create(title);
-	Table.setLocationAndSize(screenWidth * 0.55, 40, screenWidth * 0.44, screenHeight * 0.3);
-	return title;
-}
-
-function coiLogNext(title){
-	// Index of the next free row.
-	selectWindow(title);
-	return Table.size;
-}
-
-function coiLogSay(title, message){
-	// Row 0 is a sticky banner telling the operator what to do next.
-	selectWindow(title);
-	Table.set("Image", 0, "COUNT ON-IT " + coiVersion());
-	Table.set("Status", 0, message);
-	Table.update;
-}
-
-function coiLogRow(title, row, image, status){
-	selectWindow(title);
-	Table.set("Image", row, image);
-	Table.set("Status", row, status);
-	Table.update;
-}
-
-function coiLogField(title, row, column, value){
-	selectWindow(title);
-	Table.set(column, row, value);
-	Table.update;
-}
-
-
 // ---------------------------------------------------------------- CSV output --
 // Appended row by row rather than written at the end, so a batch that dies
 // half way still leaves the work it completed.
@@ -627,7 +584,9 @@ function coiSumRoiLabels(){
 	for(i = 0; i < roiManager("count"); i++){
 		roiManager("Select", i);
 		nm = selectionName;
-		total += coiCountFromLabel(nm);
+		// Written out rather than '+=': IJ1 rejects a bare user-function call as
+		// the right-hand side of a compound assignment ("'=' expected").
+		total = total + coiCountFromLabel(nm);
 	}
 	run("Select None");
 	return total;

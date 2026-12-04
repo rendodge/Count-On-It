@@ -8,11 +8,11 @@ Three tools, run from the **Plugins ▸ Count-On-It** menu:
 |---|---|---|
 | **Croptactular** | Straighten and crop plate photographs, ready for the counters | 3 |
 | **Circus** | Count colonies on circular plates | 3 |
-| **Gridiron** | Count colonies arrayed in a rectangular grid | 2beta, not yet rewritten |
+| **Gridiron** | Count colonies arrayed in a rectangular grid, well by well | 3 |
 
 The 2beta macros are still installed alongside the rewritten ones so the two can
 be compared on the same plates. They appear in the menu as *Circus 2beta* and so
-on. Gridiron has only a 2beta version.
+on.
 
 ---
 
@@ -74,6 +74,28 @@ is rebuilt from what is in the ROI Manager when you press OK.
 
 **Settings** are remembered while Fiji stays open and go back to the built-in
 defaults after a relaunch — batch entire folder, min size 25, Open iterations 3.
+
+### Gridiron
+
+For plates where the colonies are arrayed in a grid of wells or spots. It
+reports a number **per well**, not per plate.
+
+Per plate: put the rectangle round the whole grid — the wells preview inside it
+as you size the box — **SPACE**; set the threshold, **OK**; correct by hand,
+**OK**; then Continue, Redo, or Save and exit. The image is cropped to the
+rectangle, so the grid is the whole frame before anything is measured.
+
+Gap and border are **drawing insets only**. Particles are assigned to wells by
+the plain division of the rectangle, so a colony sitting in a gap counts for the
+nearer well rather than vanishing.
+
+The counting is Circus's, shared and unchanged: `coiCountColonies()` runs over
+the whole plate at once, so the colony scale and the clump arithmetic are
+identical, and the per-particle results are only gathered into wells afterwards.
+There is no rim rejection — a rectangular plate has no circular rim for a streak
+to follow, so Open iterations is what removes thin reflections here.
+
+Row labels run A to P, so at most 16 rows and 26 columns.
 
 ---
 
@@ -154,6 +176,28 @@ largest_clump, rim_streaks, notes
 `colonies` is the final number; `auto_colonies` is what the tool made of it
 before any hand correction.
 
+Gridiron writes two files per run instead of one:
+
+- `Gridiron-wells_YYYYMMDD-HHMMSS.csv` — **one row per well per plate**, with
+  the settings on every row. Written as each plate is accepted, so an
+  interrupted batch still leaves its finished plates on disk. This is the one to
+  read into pandas.
+- `Gridiron-matrix_YYYYMMDD-HHMMSS.csv` — 2beta's layout, wells down and images
+  across, for reading and for pasting into a notebook. It can only be written
+  once the batch is over, since each image is a column, so a crash loses it
+  while the long file survives.
+
+Per well, the long file records `colonies`, `auto_colonies`, `particles`,
+`well_scale_colonies` (how many round colonies set that well's scale) and
+`largest_clump`. **A well whose count rests on one round colony is worth a
+second look** — the inspect dialog names the thinnest well on each plate for
+exactly that reason.
+
+2beta instead wrote the strings `N/A` or `E3` into wells it judged suspect — too
+full, too little round area, a mean colony ten times the plate's — which put
+text where a number was expected. Gridiron always reports a number and puts the
+evidence beside it.
+
 ---
 
 ## Working on the code
@@ -162,8 +206,10 @@ before any hand correction.
 src/COILib.ijm          the shared library - the only copy of each helper
 src/Croptactular.ijm    tool bodies, logic only
 src/Circus.ijm
+src/Gridiron.ijm
 build.py                assembles, lints and installs
-tests/                  headless test suite
+tests/COILib_test.ijm   the shared library's pure helpers
+tests/Gridiron_test.ijm Gridiron's own functions, spliced from src/
 dist/                   built output, not in git - rebuild it
 ```
 
@@ -209,16 +255,24 @@ Write them as `"angle=" + angle`, `"" + strfn() + "a"` (or assign first), and
 
 **IJ1 parses a function body only when it is called**, so a function no test
 exercises is a function never syntax-checked — a green test run does not mean
-the code parses. `run_tests.py` prints the library functions nothing exercises
-after every run. Those remaining all need a GUI (the ROI Manager, the Toolbar,
-the Overlay display) and can only be checked by running the tools in Fiji.
+the code parses. `run_tests.py` prints the functions nothing exercises after every run, for the
+library and for each tool. Gridiron's own functions are spliced out of
+`src/Gridiron.ijm` at a `//@@FUNCS_BELOW@@` marker so the definitions under test
+are the ones the tool ships, not copies. Those remaining all need a GUI (the ROI
+Manager, the Toolbar, the Overlay display) and can only be checked by running the
+tools in Fiji.
 
 ### Known gaps
 
-- Gridiron has not been rewritten; it is still 2beta, with the bugs the linters
-  now catch — including `Analyze Particles` never receiving its size and
-  circularity settings.
 - Croptactular overwrites a single `Croptactular-receipt.csv` each run, where
-  Circus writes a fresh file per run.
+  the counters write a fresh file per run.
+- The old-versus-new count comparison on real plates has not been done for
+  either counter. To compare fairly, set the clump estimate back to the 2beta
+  option and tick the drop-small box, so only the fixed `Analyze Particles`
+  filter differs.
+- Gridiron's hand-correction path (`coiCellTotalsFromRois`, `coiMarkColonies`,
+  `coiSumRoiLabels`) cannot be tested headlessly: the ROI Manager is a window
+  and throws `java.awt.HeadlessException`. Check it in Fiji by deleting an
+  outline and adding a point, and confirming the right wells change.
 - On a dense plate, colonies that have grown together are not always split by
   the watershed. The clump estimate is a fallback for that, not a fix.

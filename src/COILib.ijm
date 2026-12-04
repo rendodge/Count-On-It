@@ -380,7 +380,9 @@ function coiPickChannel(title, channel){
 // cropper and the grid counter so the geometry only exists once.
 
 function coiDrawGrid(rows, cols, gap, border, colour){
-	Overlay.remove;
+	// Does NOT clear the overlay first. Gridiron draws the grid on top of the
+	// pasted colour copy of the plate, and an Overlay.remove here would delete
+	// that copy; Croptactular clears it itself before calling.
 	getSelectionBounds(ox, oy, ow, oh);
 	run("Overlay Options...", "stroke=" + colour + " width=3 fill=none");
 
@@ -461,7 +463,7 @@ function coiOpenAway(iterations){
 // typical colony area to estimate how many colonies it holds.
 
 function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
-                            cellsAcross, minPerCell, ox, oy, w, h){
+                            cols, rows, minPerCell, ox, oy, w, h){
 	// A typical colony area FOR EACH PARTICLE, taken from the round colonies in
 	// its own part of the plate rather than from the whole plate at once.
 	//
@@ -478,9 +480,10 @@ function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
 	n = areas.length;
 	out = newArray(n);
 	if(n == 0) return out;
-	if(cellsAcross < 1) cellsAcross = 1;
+	if(cols < 1) cols = 1;
+	if(rows < 1) rows = 1;
 
-	cells = cellsAcross * cellsAcross;
+	cells = cols * rows;
 	sums  = newArray(cells);
 	counts = newArray(cells);
 
@@ -491,7 +494,7 @@ function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
 		if(circs[i] <= minMeanCirc) continue;        // not a single colony
 		globalSum += areas[i];
 		globalN++;
-		c = coiCellIndex(xs[i], ys[i], cellsAcross, ox, oy, w, h);
+		c = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
 		sums[c]   += areas[i];
 		counts[c] += 1;
 	}
@@ -500,21 +503,89 @@ function coiLocalColonyAreas(areas, circs, xs, ys, minMeanCirc,
 	if(globalN > 0) globalMean = globalSum / globalN;
 
 	for(i = 0; i < n; i++){
-		c = coiCellIndex(xs[i], ys[i], cellsAcross, ox, oy, w, h);
+		c = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
 		if(counts[c] >= minPerCell) out[i] = sums[c] / counts[c];
 		else                        out[i] = globalMean;
 	}
 	return out;
 }
 
-function coiCellIndex(x, y, cellsAcross, ox, oy, w, h){
-	// Which grid cell a point falls in, clamped to the grid.
+function coiCellIndex(x, y, cols, rows, ox, oy, w, h){
+	// Which grid cell a point falls in, numbered left to right then top to
+	// bottom, and clamped to the grid so a particle just outside the frame
+	// still lands in the nearest cell rather than off the end of an array.
+	//
+	// Separate rows and cols because Gridiron's cells ARE the wells of the
+	// plate - 8 x 12 and not square - while Circus only wants a coarse square
+	// grid to take a local colony size from. One function serves both.
 	if(w <= 0 || h <= 0) return 0;
-	cx = floor((x - ox) / w * cellsAcross);
-	cy = floor((y - oy) / h * cellsAcross);
-	if(cx < 0) cx = 0;  if(cx >= cellsAcross) cx = cellsAcross - 1;
-	if(cy < 0) cy = 0;  if(cy >= cellsAcross) cy = cellsAcross - 1;
-	return cy * cellsAcross + cx;
+	if(cols < 1) cols = 1;
+	if(rows < 1) rows = 1;
+	cx = floor((x - ox) / w * cols);
+	cy = floor((y - oy) / h * rows);
+	if(cx < 0) cx = 0;  if(cx >= cols) cx = cols - 1;
+	if(cy < 0) cy = 0;  if(cy >= rows) cy = rows - 1;
+	return cy * cols + cx;
+}
+
+
+// ------------------------------------------------------- per-cell summaries --
+// Gridiron reports a number per well, not per plate. The colony counting itself
+// is unchanged - coiCountColonies() still runs over the whole plate at once, so
+// the scale and the clump arithmetic are identical to Circus's - and these only
+// gather the per-particle results into their wells afterwards.
+//
+// Particles are placed by their centroid into the PLAIN grid division, ignoring
+// the gap and border insets the grid is drawn with. A colony sitting in the gap
+// between two wells therefore counts for the nearer one rather than vanishing.
+
+function coiCellSums(values, xs, ys, cols, rows, ox, oy, w, h){
+	out = newArray(maxOf(1, cols * rows));
+	for(i = 0; i < values.length; i++){
+		c = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
+		out[c] = out[c] + values[i];
+	}
+	return out;
+}
+
+function coiCellMaxima(values, xs, ys, cols, rows, ox, oy, w, h){
+	out = newArray(maxOf(1, cols * rows));
+	for(i = 0; i < values.length; i++){
+		c = coiCellIndex(xs[i], ys[i], cols, rows, ox, oy, w, h);
+		if(values[i] > out[c]) out[c] = values[i];
+	}
+	return out;
+}
+
+function coiIndicator(values, threshold){
+	// 1 where the value is strictly above the threshold, 0 elsewhere. Fed to
+	// coiCellSums to count, per well, how many particles were round enough to
+	// set the colony scale - the figure that says how much the well's estimate
+	// rests on.
+	out = newArray(values.length);
+	for(i = 0; i < values.length; i++) if(values[i] > threshold) out[i] = 1;
+	return out;
+}
+
+function coiCellTotalsFromRois(cols, rows, ox, oy, w, h){
+	// Per-well totals rebuilt from the ROI manager as it stands now, so manual
+	// additions and deletions are reflected. The ROI labels coiMarkColonies
+	// wrote are the record of what the counter decided; see coiCountFromLabel.
+	//
+	// GUI-bound, so the test suite cannot reach it - it is listed as unexercised
+	// after every run and has to be checked by running Gridiron in Fiji.
+	out = newArray(maxOf(1, cols * rows));
+	for(i = 0; i < roiManager("count"); i++){
+		roiManager("Select", i);
+		nm = selectionName;
+		getSelectionBounds(rx, ry, rw, rh);
+		c = coiCellIndex(rx + rw / 2, ry + rh / 2, cols, rows, ox, oy, w, h);
+		// Written out rather than '+=': IJ1 rejects a bare user-function call
+		// as the right-hand side of a compound assignment.
+		out[c] = out[c] + coiCountFromLabel(nm);
+	}
+	run("Select None");
+	return out;
 }
 
 

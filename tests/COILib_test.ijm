@@ -264,7 +264,7 @@ check("one plate-wide scale undercounts the small side", whole[3], 1);
 check("one plate-wide scale overcounts the large side", whole[7], 5);
 
 // Two cells across: left colonies average 100, right average 400.
-local = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 2, 2, 0, 0, 1000, 500);
+local = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 2, 2, 2, 0, 0, 1000, 500);
 check("local scale on the small side", local[3], 100);
 check("local scale on the large side", local[7], 400);
 
@@ -274,13 +274,73 @@ check("local scale counts the large clump", near[7], 3);
 
 // A cell with too few round colonies to trust falls back to the plate mean
 // rather than inventing a scale from one particle.
-sparse = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 2, 99, 0, 0, 1000, 500);
+sparse = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 2, 2, 99, 0, 0, 1000, 500);
 check("too few per cell falls back to the plate mean", sparse[0], 250);
 
-check("cell index top left", coiCellIndex(10, 10, 2, 0, 0, 1000, 500), 0);
-check("cell index top right", coiCellIndex(900, 10, 2, 0, 0, 1000, 500), 1);
-check("cell index bottom left", coiCellIndex(10, 400, 2, 0, 0, 1000, 500), 2);
-check("cell index clamps outside", coiCellIndex(-50, 9999, 2, 0, 0, 1000, 500), 2);
+check("cell index top left", coiCellIndex(10, 10, 2, 2, 0, 0, 1000, 500), 0);
+check("cell index top right", coiCellIndex(900, 10, 2, 2, 0, 0, 1000, 500), 1);
+check("cell index bottom left", coiCellIndex(10, 400, 2, 2, 0, 0, 1000, 500), 2);
+check("cell index clamps outside", coiCellIndex(-50, 9999, 2, 2, 0, 0, 1000, 500), 2);
+
+// Gridiron's cells are the wells of the plate, so the grid is NOT square. The
+// 8 x 12 numbering runs left to right then top to bottom, as the well labels do.
+check("8x12 cell A1",  coiCellIndex(5,   5,   12, 8, 0, 0, 1200, 800), 0);
+check("8x12 cell A12", coiCellIndex(1195, 5,  12, 8, 0, 0, 1200, 800), 11);
+check("8x12 cell B1",  coiCellIndex(5,   105, 12, 8, 0, 0, 1200, 800), 12);
+check("8x12 cell H12", coiCellIndex(1195, 795, 12, 8, 0, 0, 1200, 800), 95);
+// The origin is honoured: Circus passes the plate's bounding box, Gridiron 0,0.
+check("offset origin", coiCellIndex(105, 105, 2, 2, 100, 100, 200, 200), 0);
+check("offset origin far cell", coiCellIndex(295, 295, 2, 2, 100, 100, 200, 200), 3);
+
+// -- gathering per-particle results into wells --------------------------------
+// A 2 x 2 grid over a 100 x 100 frame. Four particles, one per quadrant, plus a
+// second in the top-left.
+pv = newArray(1, 3, 5, 7, 2);
+px = newArray(10, 90, 10, 90, 20);
+py = newArray(10, 10, 90, 90, 20);
+sums = coiCellSums(pv, px, py, 2, 2, 0, 0, 100, 100);
+check("cell sums top left",  sums[0], 3);
+check("cell sums top right", sums[1], 3);
+check("cell sums bottom left",  sums[2], 5);
+check("cell sums bottom right", sums[3], 7);
+check("cell sums length", sums.length, 4);
+
+maxes = coiCellMaxima(pv, px, py, 2, 2, 0, 0, 100, 100);
+check("cell maxima keeps the largest clump", maxes[0], 2);
+check("cell maxima elsewhere", maxes[3], 7);
+
+// A particle outside the frame is clamped into the nearest well rather than
+// dropped - a colony sitting in the border inset still belongs to a well.
+// arr1(), not newArray(v): newArray(4) is FOUR ZEROS, not one element holding
+// 4, and newArray(-50) is a negative array size. Caught here twice.
+edge = coiCellSums(arr1(4), arr1(-50), arr1(-50), 2, 2, 0, 0, 100, 100);
+check("outside particle clamps inward", edge[0], 4);
+
+// An empty plate gives a zero for every well, not an empty array: Gridiron
+// writes a row per well whatever happened.
+none = coiCellSums(newArray(0), newArray(0), newArray(0), 12, 8, 0, 0, 100, 100);
+check("no particles still gives every well", none.length, 96);
+check("no particles sums to zero", coiSum(none), 0);
+
+// How much evidence each well's scale rests on: how many of its particles were
+// round enough to be single colonies.
+ind = coiIndicator(newArray(0.9, 0.4, 0.86, 0.85), 0.85);
+// Checked one at a time: "" + a + b + c is added NUMERICALLY by IJ1, so the
+// three flags came back as 2 rather than as the string "101".
+check("indicator above threshold", ind[0], 1);
+check("indicator below threshold", ind[1], 0);
+check("indicator just above", ind[2], 1);
+check("indicator is strict at the threshold", ind[3], 0);
+
+// Well-local clump scale: the SAME call Circus makes, with the well grid
+// instead of a coarse square one. Left column colonies average 100, right 400.
+wa = newArray(100, 100, 100, 300,   400, 400, 400, 1200);
+wc = newArray(0.9, 0.9, 0.9, 0.4,   0.9, 0.9, 0.9, 0.4);
+wx = newArray(10, 20, 30, 25,   900, 910, 920, 915);
+wy = newArray(10, 10, 10, 10,   10,  10,  10,  10);
+wells = coiLocalColonyAreas(wa, wc, wx, wy, 0.85, 2, 1, 2, 0, 0, 1000, 500);
+check("well-local scale, left well",  wells[3], 100);
+check("well-local scale, right well", wells[7], 400);
 
 // -- how the scale was set ----------------------------------------------------
 // A plate of rim reflections counted as dozens of colonies because a few
@@ -383,6 +443,7 @@ close();
 // -- grid ---------------------------------------------------------------------
 newImage("grid", "8-bit black", 1200, 800, 1);
 makeRectangle(100, 100, 960, 640);
+Overlay.remove;
 b = coiDrawGrid(8, 12, 10, 30, "cyan");
 check("grid cell count", Overlay.size, 96);
 check("grid returns bounds", "" + b[0] + "," + b[1] + "," + b[2] + "," + b[3], "100,100,960,640");
@@ -481,6 +542,15 @@ check("stamp looks like a date", lengthOf(st), 19);
 exts = coiImageExtensions();
 check("extension list", exts.length, 7);
 check("pref default", coiPrefGet("nosuchkey", "fallback"), "fallback");
+
+// Called only so its body is PARSED. Any ImageJ able to run this suite is well
+// past 1.0, so it cannot exit here; the real check is that it compiles.
+coiRequireIJ(1.0);
+// Assigned first: IJ1 will not take a comparison as a function argument
+// ("')' expected").
+ijv = coiIJVersion();
+ok153 = (ijv >= 1.53);
+check("this ImageJ is 1.53 or newer", ok153, 1);
 
 run("Clear Results");
 setResult("Area", 0, 11); setResult("Area", 1, 22);

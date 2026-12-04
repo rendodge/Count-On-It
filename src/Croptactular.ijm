@@ -297,7 +297,12 @@ function cropStep(seed, rows, cols, gap, border, showGrid, status){
 
 			if(wasDown && !isDown && selectionType() == 0){
 				getSelectionBounds(x, y, w, h);
-				if((w * h) != 0 && showGrid) coiDrawGrid(rows, cols, gap, border, "cyan");
+				// coiDrawGrid no longer clears the overlay (Gridiron draws on top
+				// of one), so the previous grid is removed here.
+				if((w * h) != 0 && showGrid){
+					Overlay.remove;
+					coiDrawGrid(rows, cols, gap, border, "cyan");
+				}
 			}
 			wasDown = isDown;
 		}

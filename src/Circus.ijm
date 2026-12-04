@@ -321,7 +321,7 @@ for(n = 0; n < list.length; n++){
 			localScale = newArray(0);
 			if(clumpMode == "local"){
 				localScale = coiLocalColonyAreas(areas, circs, partX, partY, meanCirc,
-				                                 gridCells, perCell,
+				                                 gridCells, gridCells, perCell,
 				                                 plateX, plateY, plateW, plateH);
 			}
 

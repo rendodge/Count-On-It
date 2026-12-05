@@ -433,6 +433,53 @@ def lint_reserved_names(text: str, label: str) -> list:
     return problems
 
 
+FUNC_SIG = re.compile(r'^\s*function\s+(\w+)\s*\(([^)]*)\)', re.M)
+
+
+def lint_call_arity(text: str, label: str) -> list:
+    """A user function called with the wrong number of arguments.
+
+    IJ1 reports this as "N arguments expected" at RUN time, and only when the
+    line actually executes — so in a GUI-bound function it surfaces on a real
+    plate, half way through a batch. It is entirely checkable here.
+    """
+    sigs = {}
+    for m in FUNC_SIG.finditer(text):
+        params = [p.strip() for p in m.group(2).split(",") if p.strip()]
+        sigs[m.group(1)] = len(params)
+    if not sigs:
+        return []
+
+    flat = strip_comments_block(text)
+    names = "|".join(sorted(map(re.escape, sigs), key=len, reverse=True))
+    call = re.compile(rf'\b({names})\s*\(')
+    problems, seen = [], set()
+
+    for m in call.finditer(flat):
+        before = flat[: m.start()].rstrip()
+        if before.endswith("function"):
+            continue                       # the definition itself
+        split = split_args(flat, m.end() - 1)
+        if not split:
+            continue
+        args = [a.strip() for a in split[0]]
+        if args == [""]:
+            args = []
+        want = sigs[m.group(1)]
+        if len(args) != want:
+            line = flat[: m.start()].count("\n") + 1
+            key = (m.group(1), line)
+            if key in seen:
+                continue
+            seen.add(key)
+            problems.append(
+                f"{label}:{line}: {m.group(1)}() takes {want} argument(s) but is "
+                f"called with {len(args)}. IJ1 only reports this when the line "
+                f"runs, so in a GUI-bound function it surfaces on a real plate."
+            )
+    return problems
+
+
 def lint(text: str, label: str) -> list:
     """Find bare variable names used as values in run() option strings."""
     variables = collect_variables(text)
@@ -509,6 +556,7 @@ def main():
         problems += lint_return_call(text, tool.stem)
         problems += lint_dialog_order(text, tool.stem)
         problems += lint_reserved_names(text, tool.stem)
+        problems += lint_call_arity(text, tool.stem)
         depth = brace_depth(text)
         if depth != 0:
             problems.append(f"{tool.stem}: braces do not balance (depth {depth:+d})")

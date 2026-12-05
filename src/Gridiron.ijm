@@ -577,7 +577,6 @@ for(n = 0; n < list.length; n++){
 		// as the copy they were found on, so they land correctly.
 		coiCloseWindow(workTitle);
 		selectWindow(plateTitle);
-		title = plateTitle;
 		coiPlaceImage(IMAGE_WIDTH);
 		Overlay.remove;
 		roiManager("Show All with labels");

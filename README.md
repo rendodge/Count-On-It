@@ -28,10 +28,16 @@ Fiji.app/plugins/Count-On-It/
 and restart Fiji, or use **Help ▸ Refresh Menus**. A `.ijm` file in the plugins
 folder becomes a menu entry named after the file, so nothing else is needed.
 
-Needs **ImageJ 1.53 or newer** (`String.trim`, `String.join` and
-`Dialog.addDirectory` do not exist before that). The tools check on startup and
-say so rather than failing part way through. Any operating system; nothing in
-the macros assumes one.
+Needs **ImageJ 1.53 or newer** — the tools check on startup and say so rather
+than failing part way through. Any operating system; nothing in the macros
+assumes one.
+
+That floor is a **claim, not a tested fact**: development and every test run
+happen on the bundled 1.54p, and no older build has been tried. The calls most
+likely to set the real floor are `String.trim`, `String.join`,
+`Dialog.addDirectory`, `Dialog.addToSameRow`, `getValue()` and the four-argument
+`setLocation()`. If the suite is ever used outside this lab, either test on 1.53
+or raise `coiRequireIJ` to the version actually used.
 
 ---
 
@@ -185,10 +191,11 @@ full text is in the CSV either way.
 
 IJ1 cannot change a dialog once it is on screen, so the panel is re-created at
 each step rather than updated — which is why every step pads its instructions
-to the same number of lines. A dialog's OK answers to Enter natively, which is
-what the older SPACE-key steps could never do.
+to the same number of lines. A dialog's OK answers to Enter natively, which
+`isKeyDown()` cannot — it accepts only alt, shift, space and control. That is
+why the two steps that cannot use a dialog commit on SPACE instead.
 
-**Step 2 is the one step without the control panel**, and deliberately. A
+**Steps 1 and 2 are the two without the control panel**, and deliberately. A
 dialog pauses the macro while it is open, so nothing can redraw and the grid
 could only refresh when you pressed OK. Instead the instructions go in a text
 board, which pauses nothing: the loop keeps polling and **the grid follows the
@@ -200,9 +207,8 @@ the cursor half way through a drag. The preview shows the grid only — the row
 and column labels belong in the black margin, which does not exist until after
 the crop.
 
-The rectangle defaults to the **whole image**, since Croptactular has already
-straightened and cropped each plate — SPACE alone accepts it. A box you adjust
-carries to the next image.
+The rectangle defaults to the **whole image**, so on a plate already filling
+the frame SPACE alone accepts it. A box you adjust carries to the next image.
 
 **Gap 0.005, border 1 px.** The gap is a *fraction of the array width*, not an
 absolute: a plate photographed closer has the same gap as a proportion and a
@@ -239,9 +245,9 @@ Row labels run A to P, so at most 16 rows and 26 columns.
 
 **You tell it what a colony is; it does not guess.** The *smallest colony* size
 is the single most important setting, and the easiest to get wrong by typing.
-Step 2 of the panel offers it on **every plate**: OK or Enter keeps the current
-figure, or drag an oval over the smallest thing you would call a colony on that
-plate and it is measured directly.
+Step 3 offers it on **every plate**: OK or Enter keeps the current figure, or
+drag an oval over the smallest thing you would call a colony on that plate and
+it is measured directly.
 
 Colony size varies from plate to plate as much as it does across one, so a
 batch mixing a sparse plate with a confluent one should not share a figure
@@ -483,12 +489,16 @@ yours is elsewhere, set `COI_FIJI=/path/to/Fiji.app` or pass `--fiji`.
 
 ### The linters
 
-`build.py` fails the build on three IJ1 parsing traps, each of which reached a
+`build.py` fails the build on the IJ1 traps below, each of which reached a
 real plate before being understood. They share a cause: the macro language
 decides how to parse an expression from how it starts, and gives no useful error
 when it guesses wrong.
 
 ```ijm
+f(a, b, c)                             // wrong argument count is reported at
+                                       // RUN time, and only when the line
+                                       // executes - so in a GUI-bound
+                                       // function it surfaces on a real plate
 is = 3;   round = 4;   split = 5;      // IJ1 built-ins. Assigning to one
                                        // shadows the function: `round` broke
                                        // round(), `is` broke getDimensions
@@ -538,6 +548,10 @@ f(x >= 0)   split(s, ",")[2]  // IJ1 takes neither a comparison as an argument
 ```
 
 ### Two limitations of the tests
+
+The test files get the same static checks as the tools — they have had both an
+arity bug and a built-in used as a variable, and in a test those surface as a
+confusing failure rather than an obvious one.
 
 **A function with an early return has a branch the suite may never enter.**
 `coiRecall` returns early on a fresh launch, and in a headless run every launch

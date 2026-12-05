@@ -127,7 +127,6 @@ check("indexOf last",    coiIndexOf(a, "z"),  2);
 check("indexOf absent", coiIndexOf(a, "q"), -1);   // v2 returned 0 here
 n = newArray(1, 2, 3, 4);
 check("sum",  coiSum(n),  10);
-check("mean", coiMean(n), 2.5);
 
 // -- angles -------------------------------------------------------------------
 

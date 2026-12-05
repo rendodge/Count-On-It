@@ -31,7 +31,8 @@ TOOLFUNCS = "//@@TOOLFUNCS@@"
 FUNCS_BELOW = "//@@FUNCS_BELOW@@"
 
 sys.path.insert(0, str(ROOT))
-from build import find_fiji, fiji_launcher   # noqa: E402  (shared, not duplicated)
+from build import (find_fiji, fiji_launcher,          # noqa: E402  (shared)
+                   lint_call_arity, lint_reserved_names)
 
 # Fiji's own stack traces and JRE chatter drown the test output.
 NOISE = re.compile(r"^\s+at |Unable to locate a Java Runtime|java\.com|^\s*$")
@@ -100,6 +101,22 @@ def main():
 
     failed = False
     gaps = []
+
+    # The test files get the same static checks the tools do. They have had
+    # both of these bugs - a call with one argument too many, and a built-in
+    # name used as a variable - and in a test the symptom is a confusing
+    # failure rather than an obvious one.
+    for suite, tool in SUITES:
+        body = (HERE / suite).read_text(encoding="utf-8")
+        spliced = body.replace(MARKER, lib, 1)
+        if tool:
+            spliced += "\n" + tool_functions(tool)
+        bad = lint_call_arity(spliced, suite) + lint_reserved_names(spliced, suite)
+        if bad:
+            print(f"--- static problems in {suite} ---")
+            for b in bad:
+                print("  " + b)
+            failed = True
     for suite, tool in SUITES:
         extra = tool_functions(tool) if tool else ""
         output = run_suite(launcher, suite, lib, extra)

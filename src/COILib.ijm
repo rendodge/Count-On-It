@@ -265,12 +265,6 @@ function coiMedian(arr){
 	return (sorted[half - 1] + sorted[half]) / 2;
 }
 
-function coiMean(arr){
-	if(arr.length == 0) return NaN;
-	total = coiSum(arr);
-	return total / arr.length;
-}
-
 function coiResultsColumn(columnTitle){
 	a = newArray(nResults);
 	for(i = 0; i < nResults; i++) a[i] = getResult(columnTitle, i);
@@ -444,6 +438,8 @@ function coiCellRect(i, j, cols, rows, gap, border, ox, oy, w, h){
 	// The ONE definition of where a well is. coiDrawGrid draws these and
 	// coiAssignCells decides membership from them, so what the operator sees
 	// outlined is exactly what gets counted - the two cannot drift apart.
+	if(cols < 1) cols = 1;
+	if(rows < 1) rows = 1;
 	cw = w / cols;
 	ch = h / rows;
 	x  = ox + cw * i;
@@ -517,6 +513,8 @@ function coiAssignCells(xs, ys, cols, rows, gap, border, ox, oy, w, h){
 	// The earlier version clamped every particle to the nearest well, which
 	// quietly credited border growth and stray colonies below the last row to
 	// wells they were not in.
+	if(cols < 1) cols = 1;
+	if(rows < 1) rows = 1;
 	out = newArray(xs.length);
 	for(k = 0; k < xs.length; k++){
 		c  = coiCellIndex(xs[k], ys[k], cols, rows, ox, oy, w, h);
@@ -606,6 +604,8 @@ function coiDrawWellLabels(rows, cols, ox, oy, w, h){
 	// Column numbers across the top margin, row letters down the left one, in
 	// the overlay rather than the pixels - drawn into the image they would be
 	// thresholded and counted as particles.
+	if(cols < 1) cols = 1;
+	if(rows < 1) rows = 1;
 	cw = w / cols;
 	ch = h / rows;
 	// Sized from the margin it sits in, but ALSO capped by the cell, so a
@@ -1378,14 +1378,22 @@ function coiMarkColonies(counts, streaks){
 		if(i >= counts.length) return;     // guard: v2 indexed blind
 		roiManager("Select", i);
 
-		if(i < streaks.length && streaks[i] == 1){
+		// Nested, not `i < streaks.length && streaks[i] == 1`: IJ1 does NOT
+		// short-circuit, so the index was evaluated even when the guard was
+		// false and the guard protected nothing. It has never fired - the two
+		// arrays are the same length in both callers - but a guard that does
+		// not guard is worse than none, because it reads as though it does.
+		flag = 0;
+		if(i < streaks.length) flag = streaks[i];
+
+		if(flag == 1){
 			roiManager("Rename", "~");            // rim reflection, or no well
 			roiManager("Set Color", "magenta");
 			continue;
 		}
 
 		roiManager("Rename", coiCountLabel(counts[i]));
-		if(i < streaks.length && streaks[i] == 2){
+		if(flag == 2){
 			roiManager("Set Color", "orange");    // in a refused well
 		} else if(counts[i] == 0){
 			roiManager("Set Color", "cyan");

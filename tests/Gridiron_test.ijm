@@ -44,7 +44,7 @@ minSize = 25; maxSize = "Infinity"; minCirc = 0.5; maxAspect = 2.5;
 meanCirc = 0.85; openIters = 3; clumpMode = "local";
 plateMM = 110; notes = "a note, with a comma";
 minSize = 300; mergedAbove = 6; maxMerged = 0.5;
-maxSingle = 0.3; maxCount = 0; nOutside = 4;
+maxSingle = 0.15; maxCount = 0; nOutside = 4;
 
 // -- what a well is worth ------------------------------------------------------
 // One definition, so the receipt, the long file and the matrix cannot disagree
@@ -99,7 +99,9 @@ coiCsvStart(csv, gridHeader());
 notes = "plain";
 writeWellRows("plate-one.jpg", counts, counts, newArray(1,2,3,4,5,6),
               scaleCounts, newArray(1,1,1,1,1,1),
-              newArray(0, 0, 2, 0, 0, 0), newArray(0,0,1,0,0,0));
+              newArray(0, 0, 2, 0, 0, 0),
+              newArray(0.04, 0.05, 0.82, 0.03, 0.02, 0.06),
+              newArray(0,0,1,0,0,0));
 lines = split(File.openAsString(csv), "\n");
 check("a row per well plus the header", lines.length, 7);
 // Assigned first: IJ1 will not index the result of a call in place
@@ -111,7 +113,8 @@ check("refused well reads N/A", third[7], "N/A");
 check("refused well is not countable", third[8], "0");
 check("refused well keeps its would-be count", third[9], "2");
 check("merged blobs reach the row", third[11], "2");
-check("particles outside wells reaches the row", third[14], "4");
+check("the measured footprint share reaches the row", third[12], "0.820");
+check("particles outside wells reaches the row", third[15], "4");
 
 head = split(lines[0], ",");
 first = split(lines[1], ",");
@@ -136,7 +139,8 @@ csv = tmp + "commas.csv";
 notes = "a note, with a comma";
 coiCsvStart(csv, "header");
 writeWellRows("plate, one.jpg", counts, counts, newArray(1,2,3,4,5,6),
-              scaleCounts, newArray(1,1,1,1,1,1), newArray(6), newArray(6));
+              scaleCounts, newArray(1,1,1,1,1,1), newArray(6), newArray(6),
+              newArray(6));
 raw = split(File.openAsString(csv), "\n");
 check("comma in the filename is quoted", has(raw[1], "\"plate, one.jpg\""), 1);
 check("comma in the note is quoted", has(raw[1], "\"a note, with a comma\""), 1);

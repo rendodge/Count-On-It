@@ -247,7 +247,7 @@ well is not a colony count of 1. Its colonies merged into one body before
 anyone could count them, and reporting 1 is worse than reporting nothing.
 
 ```
-a well is N/A  =  any ONE piece covers more than 0.3 of the well
+a well is N/A  =  any ONE piece covers more than 0.15 of the well
 ```
 
 **Measured on footprint, not area, so rings are caught.** An overgrown spot
@@ -258,6 +258,14 @@ area ÷ solidity gives back the disc the ring encloses, and that is what the
 share is measured on. A ring with the middle 80% hollow has an area of 0.36 of
 its disc and a solidity of 0.36 — judged on area it slips through, judged on
 footprint it does not.
+
+Every row records `largest_footprint_share` — exactly the figure the rule is
+thresholded against — so if a well is judged wrongly you can read off where the
+threshold should sit instead of guessing:
+
+```python
+df.sort_values("largest_footprint_share")[["well", "colonies", "largest_footprint_share"]]
+```
 
 The share is measured against the well's **drawn rectangle**, so edge and
 corner wells — which take the border inset on one or two sides — are smaller

@@ -79,7 +79,7 @@ perCell     = coiRecallNum("grid.percell", 1);
 openIters   = coiRecallNum("grid.open", 3);
 mergedAbove = coiRecallNum("grid.mergedabove", 6);
 maxMerged   = coiRecallNum("grid.maxmerged", 0.5);
-maxSingle   = coiRecallNum("grid.maxsingle", 0.3);
+maxSingle   = coiRecallNum("grid.maxsingle", 0.15);
 maxCount    = coiRecallNum("grid.maxcount", 0);
 plateMM     = coiRecallNum("grid.platemm", 110);
 
@@ -396,6 +396,7 @@ for(n = 0; n < list.length; n++){
 		cellScale    = newArray(cells);
 		cellBiggest  = newArray(cells);
 		cellMerged   = newArray(cells);
+		cellShare    = newArray(cells);
 		cellNA       = newArray(cells);
 		nOutside = 0;
 		total = 0;
@@ -468,6 +469,18 @@ for(n = 0; n < list.length; n++){
 			// A spot grown out to fill its well. Independent of shape, because
 			// such growth is usually ROUND and the merged rule never sees it.
 			prints    = coiFootprints(areas, solids);
+
+			// The share the rule is thresholded against, kept per well so it
+			// can be read back off a finished run.
+			shares = newArray(nResults);
+			for(k = 0; k < nResults; k++){
+				c = cellOf[k];
+				if(c < 0) continue;
+				if(wellAreas[c] <= 0) continue;
+				shares[k] = prints[k] / wellAreas[c];
+			}
+			cellShare = coiCellMaxima(shares, cellOf, cells);
+
 			oversized = coiFlagOversizedWells(coiKeepWhereZero(prints, rejected),
 			                                  keptCell, cells, wellAreas, maxSingle);
 			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
@@ -648,7 +661,7 @@ for(n = 0; n < list.length; n++){
 
 		saveAs("Jpeg", outDir + File.nameWithoutExtension + suffix);
 		writeWellRows(list[n], cellCounts, autoCounts, cellParts, cellScale,
-		              cellBiggest, cellMerged, cellNA);
+		              cellBiggest, cellMerged, cellShare, cellNA);
 		wideNames = Array.concat(wideNames, list[n]);
 		for(c = 0; c < cells; c++)
 			wideCells[c] = wideCells[c] + "," + wellValue(cellCounts[c], cellNA[c]);
@@ -887,7 +900,8 @@ function gridHeader(){
 	// `well_coverage` and `particles` are the two figures the refusal is
 	// decided from, so the thresholds can be set from a finished run.
 	return "timestamp,tool,version,image,well,row,col,colonies,countable," +
-	       "auto_colonies,particles,merged_blobs,well_scale_colonies,largest_clump," +
+	       "auto_colonies,particles,merged_blobs,largest_footprint_share," +
+	       "well_scale_colonies,largest_clump," +
 	       "particles_outside_wells,grid_rows,grid_cols,threshold_low,threshold_high," +
 	       "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ," +
 	       "open_iterations,min_colony_area,merged_above,max_merged_fraction," +
@@ -896,7 +910,7 @@ function gridHeader(){
 }
 
 function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
-                       mergedBlobs, refused){
+                       mergedBlobs, shares, refused){
 	// One row per well, appended as each plate is accepted so an interrupted
 	// batch still leaves its finished plates on disk.
 	settings = "," + nOutside + "," + rows + "," + cols + "," + lowCut + "," + highCut + "," +
@@ -917,6 +931,7 @@ function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
 			      (j + 1) + "," + (i + 1) + "," +
 			      wellValue(counts[c], refused[c]) + "," + (1 - refused[c]) + "," +
 			      autos[c] + "," + parts[c] + "," + mergedBlobs[c] + "," +
+			      d2s(shares[c], 3) + "," +
 			      scaleCounts[c] + "," + biggest[c] + settings;
 			coiCsvAppend(csv, row);
 		}

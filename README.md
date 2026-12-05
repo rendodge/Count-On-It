@@ -127,6 +127,17 @@ still working on the plate — which is what the *force this well* fields at ste
 The labels are drawn in the overlay, not into the pixels: drawn into the image
 they would be thresholded and counted as particles.
 
+Steps 5 and 6 carry a **colour legend**, each line written in the colour it
+describes. The hues are darkened versions of the overlay colours — pure yellow
+and pure cyan are unreadable as text on a light dialog — but they are the same
+hues in the same order. Every step names the **tool** it has already selected
+for you.
+
+Anything typed in *Notes* at step 6 is printed on the band, bottom right of the
+receipt, as well as going into the results file. A note too long to fit beside
+the filename is truncated with an ellipsis rather than allowed to collide; the
+full text is in the CSV either way.
+
 IJ1 cannot change a dialog once it is on screen, so the panel is re-created at
 each step rather than updated — which is why every step pads its instructions
 to the same number of lines. A dialog's OK answers to Enter natively, which is

@@ -688,6 +688,23 @@ function coiLogoTail(){
 	return "><(((" + deg + ">        <" + deg + ")))><";
 }
 
+function coiPanelLegend(){
+	// What the colours on the receipt mean, each line written in its own
+	// colour. One Dialog.addMessage per line, because a message carries a
+	// single colour.
+	//
+	// The hues are DARKENED versions of the overlay colours - pure yellow and
+	// pure cyan are unreadable as text on a light dialog. They are the same
+	// hues in the same order, which is what a legend has to get right.
+	Dialog.addMessage("What the colours mean:", 12, "#5F5E5A");
+	Dialog.addMessage("+        one colony",            12, "#8A6400");
+	Dialog.addMessage("(+n)     a clump counted as n",  12, "#A32D2D");
+	Dialog.addMessage("-        too small or too thin", 12, "#0F6E56");
+	Dialog.addMessage("~        outside every well",    12, "#993556");
+	Dialog.addMessage("N/A      not countable",         12, "#9A5B00");
+	Dialog.addMessage("+        added by hand",         12, "#3B6D11");
+}
+
 function coiPanelOpen(tool, stepNo, stepCount, stepName, instructions){
 	// Opens the panel and leaves it open for the caller to add its own fields
 	// before calling Dialog.show().
@@ -1276,6 +1293,31 @@ function coiSumRoiLabels(){
 	}
 	run("Select None");
 	return total;
+}
+
+function coiStampNote(note, bandHeight){
+	// The operator's note, bottom right of the band. Drawn after the band
+	// because the note is typed at the LAST step, by which time the band is
+	// already there - adding to it beats stamping the whole thing twice.
+	//
+	// Right-aligned with getStringWidth, which measures in the current font,
+	// and truncated rather than allowed to run into the filename on the left.
+	// A note that collided would be unreadable; one that ends in an ellipsis
+	// at least says there is more, and the full text is in the results file.
+	if(String.trim(note) == "") return 0;
+	setColor("white");
+	setFont("SansSerif", 40, "plain");
+	w = getWidth();
+	h = getHeight();
+	room = round(w * 0.42);                 // the left half belongs to the stamp
+	shown = note;
+	while(getStringWidth(shown) > room){
+		if(lengthOf(shown) < 5) break;
+		shown = substring(shown, 0, lengthOf(shown) - 5) + "...";
+	}
+	Overlay.drawString(shown, w - getStringWidth(shown) - 20, h - 20);
+	Overlay.show();
+	return 1;
 }
 
 function coiStampReceipt(label, headline, bandHeight){

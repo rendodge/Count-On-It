@@ -391,10 +391,11 @@ for(n = 0; n < list.length; n++){
 		run("Threshold...");
 		coiPanelOpen("GRIDIRON", 4, 6, "Set the threshold",
 		    counter + list[n] + "\n \n" +
-		    "In the Threshold window, move the sliders until the\n" +
-		    "colonies are picked out in red and the agar is not.\n \n" +
-		    "Faint colonies need the lower slider pulled down;\n" +
-		    "if the agar starts to fill in, you have gone too far.\n \n" +
+		    "In the Threshold window on the right, move the sliders\n" +
+		    "until the colonies are red and the agar is not.\n \n" +
+		    "Faint colonies need the LOWER slider pulled down; if\n" +
+		    "the agar starts filling in, you have gone too far.\n \n" +
+		    "A colony exists from here on only if it is red NOW.\n" +
 		    "The setting carries to the next plate.");
 		Dialog.show();
 		getThreshold(lowCut, highCut);
@@ -553,15 +554,17 @@ for(n = 0; n < list.length; n++){
 			    counter + list[n] + "\n" +
 			    "Counted " + total + " over " + (cells - nRefused) +
 			    " countable wells of " + cells + ".\n \n" +
+			    "TOOL   .:   multi-point  (already selected)\n \n" +
 			    "REMOVE   click an outline, or its row in the ROI\n" +
-			    "         Manager, and press Delete there\n" +
-			    "ADD      with the multi-point tool, click each\n" +
-			    "         colony that was missed\n \n" +
-			    "The wells are judged again when you press OK.");
+			    "         Manager on the right, then Delete there\n" +
+			    "ADD      click each colony that was missed\n \n" +
+			    "Judged again on OK, so clearing a lawn out of a\n" +
+			    "refused well can make it countable.");
 			// Overriding the verdict itself. Deleting outlines can turn an
 			// N/A back into a count, but there was no way to go the other way
 			// - to say "whatever the rules make of this well, I cannot count
 			// it". Named the way the receipt and the results file name wells.
+			coiPanelLegend();
 			Dialog.addString("Force to N/A (e.g. B9 C3):", "", 18);
 			Dialog.addString("Force to count:", "", 18);
 			Dialog.show();
@@ -719,11 +722,16 @@ for(n = 0; n < list.length; n++){
 		    d2s(COI_SCALE_MEAN, 0) + ".\n" +
 		    nRefused + " well(s) N/A; " + nOutside + " particle(s) outside a well.\n" +
 		    forcedLine(nForced, badLabels) + thinnest);
+		coiPanelLegend();
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
 		Dialog.show();
 		next  = Dialog.getChoice();
 		notes = Dialog.getString();
+		// Onto the band, bottom right. The band already exists - it is stamped
+		// before this step so the printed total is the final one - so the note
+		// is added to it rather than the whole thing being stamped twice.
+		coiStampNote(notes, BAND);
 
 		if(next == "Redo this image"){
 			redo = true;
@@ -779,11 +787,12 @@ function straightenPanel(label){
 	while(again){
 		coiPanelOpen("GRIDIRON", 1, 6, "Straighten the plate",
 		    label + "\n \n" +
-		    "Draw a line along a straight edge of the array.\n" +
-		    "The image turns so your line points LEFT TO RIGHT,\n" +
-		    "so drawing that edge RIGHT-TO-LEFT flips the plate.\n \n" +
-		    "OK or Enter accepts. A line already level, or none\n" +
-		    "at all, turns nothing - so OK alone skips this.");
+		    "TOOL   \\   line  (already selected)\n \n" +
+		    "Drag along a straight edge of the array - the lid rim\n" +
+		    "or the top row of wells, whichever is straighter.\n \n" +
+		    "The image turns so your line points LEFT TO RIGHT, so\n" +
+		    "drawing that edge RIGHT-TO-LEFT flips the plate 180.\n \n" +
+		    "OK alone turns nothing, so it skips this step.");
 		Dialog.addCheckbox("Straighten again", false);
 		Dialog.show();
 		again = Dialog.getCheckbox();
@@ -846,9 +855,11 @@ function gridPanel(label){
 
 		coiPanelOpen("GRIDIRON", 2, 6, "Put the grid on the array",
 		    label + "\n \n" +
-		    "Drag the rectangle so it covers the whole array.\n" +
-		    "The wells are drawn inside it as a preview.\n \n" +
-		    "OK or Enter accepts it.\n" + note);
+		    "TOOL   [ ]   rectangle  (already selected)\n \n" +
+		    "Drag so the box covers the WHOLE array, edge wells\n" +
+		    "included. The wells preview inside it, and the plate\n" +
+		    "is cropped to this box.\n \n" +
+		    "Tick below to watch the preview move as you adjust.\n" + note);
 		Dialog.addCheckbox("Redraw the preview and keep adjusting", false);
 		Dialog.show();
 		again = Dialog.getCheckbox();
@@ -882,10 +893,13 @@ function colonyPanel(current){
 		coiPanelOpen("GRIDIRON", 3, 6, "Define the smallest colony",
 		    "Currently " + d2s(area, 0) + " px of area.\n" +
 		    "OK or Enter keeps it.\n \n" +
-		    "To change it, drag an oval over the SMALLEST\n" +
-		    "thing you would call a colony on THIS plate.\n \n" +
-		    "Everything below it is debris: not counted, and\n" +
-		    "not allowed to set the colony scale.");
+		    "TOOL   ( )   oval  (already selected)\n \n" +
+		    "To change it, drag an oval over the SMALLEST thing\n" +
+		    "you would call a colony on THIS plate.\n \n" +
+		    "Below it is debris: not counted, and not allowed to\n" +
+		    "set the colony scale. If colonies you can SEE are\n" +
+		    "going uncounted, check this first - it is an AREA,\n" +
+		    "not a width.");
 		Dialog.addCheckbox("Measure again", false);
 		Dialog.show();
 		again = Dialog.getCheckbox();

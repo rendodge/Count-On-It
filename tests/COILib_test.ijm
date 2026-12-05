@@ -872,6 +872,23 @@ placed = coiPlaceImage(0.6);           // parses the body; no window headless
 check("placing is survivable with no window", isNaN(placed), 0);
 close();
 
+// -- the operator's note on the band -------------------------------------------
+// Right-aligned, and truncated rather than allowed to run into the filename on
+// the left - a collided note would be unreadable, while one ending in an
+// ellipsis at least says there is more, and the full text is in the CSV.
+newImage("band", "RGB black", 1200, 400, 1);
+Overlay.remove;
+check("an empty note draws nothing", coiStampNote("   ", 200), 0);
+check("and leaves the overlay alone", Overlay.size, 0);
+check("a note draws", coiStampNote("contaminated, top left", 200), 1);
+check("one line for one note", Overlay.size, 1);
+Overlay.remove;
+long = "this note is far too long to fit beside the filename and the timestamp" +
+       " and therefore has to be cut off somewhere sensible";
+check("an over-long note still draws", coiStampNote(long, 200), 1);
+check("still one line", Overlay.size, 1);
+close();
+
 // -- smoke calls --------------------------------------------------------------
 // Not assertions about behaviour so much as a guarantee that these bodies are
 // PARSED. IJ1 parses a function only when it is called, so an untested

@@ -905,7 +905,11 @@ function gridPanel(label){
 				gap = coiGapPixels(gapFrac, bw);
 				Overlay.remove;
 				coiDrawGrid(rows, cols, gap, border, "cyan");
-				coiDrawWellLabels(rows, cols, bx, by, bw, bh);
+				// NO well labels here. They live in the black margin, and the
+				// margin does not exist until after the crop - drawn at this
+				// stage they land on the photograph itself, sized from the
+				// box's offset in the full frame rather than from a margin,
+				// which on an uncropped plate means enormous.
 				shownX = bx; shownY = by; shownW = bw; shownH = bh;
 				note = "Preview redrawn. OK again to accept it.";
 			}

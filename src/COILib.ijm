@@ -608,7 +608,14 @@ function coiDrawWellLabels(rows, cols, ox, oy, w, h){
 	// thresholded and counted as particles.
 	cw = w / cols;
 	ch = h / rows;
+	// Sized from the margin it sits in, but ALSO capped by the cell, so a
+	// label can never be wider than the well it names. Without that cap this
+	// trusted ox/oy to be the margin; called before the margin existed, with
+	// the grid box offset in a full-size photograph, it produced 400 pt
+	// numerals across the plate.
 	pt = round(minOf(ox, oy) * 0.62);
+	cap = round(minOf(cw, ch) * 0.8);
+	if(pt > cap) pt = cap;
 	if(pt < 12) pt = 12;
 	setColor("white");
 	setFont("SansSerif", pt, "bold");

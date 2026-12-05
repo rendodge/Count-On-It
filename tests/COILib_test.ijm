@@ -213,6 +213,16 @@ coiDrawWellLabels(8, 12, 40, 40, 520, 320);
 check("a label per row and per column", Overlay.size, 20);
 close();
 
+// A label must never outgrow the well it names. The size comes from the
+// margin, but called with a large offset and small cells - which is what
+// happened when these were drawn before the crop, with the grid box offset
+// in a full-size photograph - it produced type right across the plate.
+newImage("huge", "RGB black", 4000, 3000, 1);
+Overlay.remove;
+coiDrawWellLabels(8, 12, 900, 700, 1200, 800);
+check("still one label per row and column", Overlay.size, 20);
+close();
+
 // Naming a well back to the tool, the way the receipt and the results file
 // name it. The inverse of coiWellLabel.
 check("B9 on an 8x12 grid", coiWellIndex("B9", 12, 8), 20);

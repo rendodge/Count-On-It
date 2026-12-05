@@ -178,7 +178,9 @@ OK, and the box is unchanged ->  accept it
 ```
 
 One OK when the carried-over box is already right, two when you adjust it, and
-never a grid accepted sight unseen.
+never a grid accepted sight unseen. The preview shows the grid only — the row
+and column labels belong in the black margin, which does not exist until after
+the crop.
 
 The rectangle defaults to the **whole image**, since Croptactular has already
 straightened and cropped each plate — SPACE alone accepts it. A box you adjust

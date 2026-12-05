@@ -186,12 +186,12 @@ check("no file created", File.exists(nowhere), 0);
 // Needs an image to draw on, but nothing interactive.
 newImage("receipt", "RGB black", 600, 400, 1);
 Overlay.remove;
-drawCellCounts(newArray(1, 2, 3, 4, 5, 6), newArray(0, 0, 0, 0, 0, 0), 600, 400);
+drawCellCounts(newArray(1, 2, 3, 4, 5, 6), newArray(0, 0, 0, 0, 0, 0), 40, 40, 520, 320);
 check("one label per well", Overlay.size, 6);
 
 // A refused well is labelled too - N/A rather than a number.
 Overlay.remove;
-drawCellCounts(newArray(1, 2, 3, 4, 5, 6), newArray(0, 1, 0, 0, 0, 0), 600, 400);
+drawCellCounts(newArray(1, 2, 3, 4, 5, 6), newArray(0, 1, 0, 0, 0, 0), 40, 40, 520, 320);
 check("refused wells still get a label", Overlay.size, 6);
 close();
 
@@ -200,7 +200,7 @@ close();
 newImage("tiny", "RGB black", 240, 160, 1);
 Overlay.remove;
 tinyCounts = newArray(6);
-drawCellCounts(tinyCounts, newArray(6), 240, 160);
+drawCellCounts(tinyCounts, newArray(6), 20, 20, 200, 120);
 check("labels drawn on a small plate too", Overlay.size, 6);
 close();
 

@@ -512,6 +512,60 @@ function coiWellList(text, cols, rows){
 	return out;
 }
 
+function coiLabelMargin(w, h){
+	// How wide a labelled margin should be for an image of this size. Big
+	// enough for a two-digit column number, small enough to stay a border.
+	m = round(minOf(w, h) * 0.04);
+	if(m < 28) m = 28;
+	if(m > 80) m = 80;
+	return m;
+}
+
+function coiAddLabelMargin(){
+	// A black margin round the plate: wide on the left and top for the row
+	// letters and column numbers, a thin edge on the other two sides so it
+	// reads as a border rather than an offset. Returns the left/top margin.
+	//
+	// Done in two passes because ImageJ's Canvas Size anchors the old image at
+	// ONE position - Bottom-Right grows the left and top, Top-Left then grows
+	// the right and bottom.
+	w = getWidth();
+	h = getHeight();
+	m = coiLabelMargin(w, h);
+	edge = round(m / 3);
+	setBackgroundColor(0, 0, 0);
+	run("Canvas Size...", "width=" + (w + m) + " height=" + (h + m) +
+	    " position=Bottom-Right");
+	run("Canvas Size...", "width=" + (w + m + edge) + " height=" + (h + m + edge) +
+	    " position=Top-Left");
+	return m;
+}
+
+function coiDrawWellLabels(rows, cols, ox, oy, w, h){
+	// Column numbers across the top margin, row letters down the left one, in
+	// the overlay rather than the pixels - drawn into the image they would be
+	// thresholded and counted as particles.
+	cw = w / cols;
+	ch = h / rows;
+	pt = round(minOf(ox, oy) * 0.62);
+	if(pt < 12) pt = 12;
+	setColor("white");
+	setFont("SansSerif", pt, "bold");
+	for(i = 0; i < cols; i++){
+		s = "" + (i + 1);
+		// Roughly centred: IJ1 has no text-width call for the overlay, and a
+		// digit is about 0.55 of the point size.
+		wide = lengthOf(s) * pt * 0.55;
+		Overlay.drawString(s, ox + cw * i + cw / 2 - wide / 2, oy - round(pt * 0.25));
+	}
+	for(j = 0; j < rows; j++){
+		letters = "ABCDEFGHIJKLMNOP";
+		Overlay.drawString(substring(letters, j, j + 1),
+		                   ox - pt * 0.95, oy + ch * j + ch / 2 + pt * 0.35);
+	}
+	Overlay.show();
+}
+
 function coiWellLabel(row, col){
 	// 0-based row/col -> A1, B7, ...
 	letters = "ABCDEFGHIJKLMNOP";

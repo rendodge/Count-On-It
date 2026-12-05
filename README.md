@@ -119,8 +119,14 @@ Threshold window and the ROI Manager all stay usable while it is up.
 5  check it, then choose          continue / redo / save and exit
 ```
 
-The image is cropped to the rectangle, so the grid is the whole frame before
-anything is measured.
+The image is cropped to the rectangle, then a **black margin** is added with
+the row letters down the left and the column numbers across the top. The labels
+go up as soon as the grid is applied, so the wells can be named while you are
+still working on the plate — which is what the *force this well* fields at step
+4 are typed from.
+
+The labels are drawn in the overlay, not into the pixels: drawn into the image
+they would be thresholded and counted as particles.
 
 IJ1 cannot change a dialog once it is on screen, so the panel is re-created at
 each step rather than updated — which is why every step pads its instructions

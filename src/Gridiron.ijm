@@ -298,6 +298,7 @@ coiDockRight("threshold", 0.42);
 coiDockRight("manager", 0.68);
 
 seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // rectangle, carried on
+gridX = 0; gridY = 0;                            // grid origin in the margined frame
 lowCut = -1; highCut = -1;
 notes  = "";
 grand  = 0;
@@ -331,10 +332,13 @@ for(n = 0; n < list.length; n++){
 		run("Select None");
 		seedX = box[0]; seedY = box[1]; seedW = box[2]; seedH = box[3];
 
-		// After the crop the grid is the whole image, so the origin is 0,0 and
-		// every particle coordinate is already in grid space.
+		// The crop leaves the array filling the frame; the margin then puts a
+		// labelled black border round it, so the grid origin is the margin
+		// rather than 0,0. Every coordinate below is in the margined frame.
 		getDimensions(gw, gh, gch, gsl, gfr);
 		gridW = gw;  gridH = gh;
+		gridX = coiAddLabelMargin();
+		gridY = gridX;
 
 		// --- 1b. what a colony is -------------------------------------------
 		// Typing a pixel area is guesswork, and getting it wrong is what made
@@ -352,8 +356,11 @@ for(n = 0; n < list.length; n++){
 			coiPrefSet("grid.minsize", minSize);
 		}
 
-		// Cropping changes the shape, so the window is placed again.
+		// Cropping and the margin change the shape, so the window is placed
+		// again, and the labels go up straight away - they are what the
+		// "force this well" fields at step 4 are typed from.
 		coiPlaceImage(IMAGE_WIDTH);
+		coiDrawWellLabels(rows, cols, gridX, gridY, gridW, gridH);
 
 		// A clean copy to compose the receipt against. Parked exactly behind
 		// the working image rather than left wherever ImageJ put it, which was
@@ -420,8 +427,9 @@ for(n = 0; n < list.length; n++){
 			// cannot set the colony scale that every clump estimate is divided
 			// by.
 			cellOf = coiAssignCells(partX, partY, cols, rows, gap, border,
-			                        0, 0, gridW, gridH);
-			wellAreas = coiCellAreas(cols, rows, gap, border, 0, 0, gridW, gridH);
+			                        gridX, gridY, gridW, gridH);
+			wellAreas = coiCellAreas(cols, rows, gap, border,
+			                                 gridX, gridY, gridW, gridH);
 			rejected = newArray(nResults);
 			for(k = 0; k < nResults; k++){
 				if(cellOf[k] < 0){ rejected[k] = 1; nOutside = nOutside + 1; }
@@ -514,10 +522,11 @@ for(n = 0; n < list.length; n++){
 		selectWindow(title);
 		roiManager("Show All with labels");
 		run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
-		run("Select All");
+		makeRectangle(gridX, gridY, gridW, gridH);
 		coiDrawGrid(rows, cols, gap, border, "cyan");
 		run("Select None");
-		drawCellCounts(cellCounts, cellNA, gridW, gridH);
+		coiDrawWellLabels(rows, cols, gridX, gridY, gridW, gridH);
+		drawCellCounts(cellCounts, cellNA, gridX, gridY, gridW, gridH);
 		run("Set Scale...", "distance=" + gridW + " known=" + plateMM + " unit=mm");
 
 		// --- 6b. corrections by hand ------------------------------------------
@@ -568,7 +577,8 @@ for(n = 0; n < list.length; n++){
 			// the wells are JUDGED AGAIN: deleting the lawn out of a refused
 			// well should make it countable, and the operator has no other way
 			// to say so.
-			roiCell   = coiRoiCellIndices(cols, rows, gap, border, 0, 0, gridW, gridH);
+			roiCell   = coiRoiCellIndices(cols, rows, gap, border,
+			                              gridX, gridY, gridW, gridH);
 			roiLabels = coiRoiLabelCounts();
 			roiOnes   = newArray(roiLabels.length);
 			for(a = 0; a < roiOnes.length; a++) roiOnes[a] = 1;
@@ -609,7 +619,8 @@ for(n = 0; n < list.length; n++){
 			run("Select None");
 			cellNA   = coiFlagUnresolvedWells(roiAreas, roiMerged, roiCell,
 			                                  cells, maxMerged);
-			wellAreas = coiCellAreas(cols, rows, gap, border, 0, 0, gridW, gridH);
+			wellAreas = coiCellAreas(cols, rows, gap, border,
+			                                 gridX, gridY, gridW, gridH);
 			oversized = coiFlagOversizedWells(roiPrints, roiCell, cells,
 			                                  wellAreas, maxSingle);
 			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
@@ -643,10 +654,11 @@ for(n = 0; n < list.length; n++){
 			// The numbers printed on the receipt must be the corrected ones.
 			Overlay.remove;
 			run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
-			run("Select All");
+			makeRectangle(gridX, gridY, gridW, gridH);
 			coiDrawGrid(rows, cols, gap, border, "cyan");
 			run("Select None");
-			drawCellCounts(cellCounts, cellNA, gridW, gridH);
+			coiDrawWellLabels(rows, cols, gridX, gridY, gridW, gridH);
+			drawCellCounts(cellCounts, cellNA, gridX, gridY, gridW, gridH);
 			roiManager("Show All with labels");
 		}
 
@@ -877,7 +889,7 @@ function countableTotal(counts, refused){
 	return total;
 }
 
-function drawCellCounts(counts, refused, w, h){
+function drawCellCounts(counts, refused, ox, oy, w, h){
 	// The per-well figure, at the top left of each well. Sized to the cell, so
 	// it stays legible whether the plate is 2 x 3 or 16 x 24. A refused well
 	// reads N/A in orange.
@@ -893,7 +905,8 @@ function drawCellCounts(counts, refused, w, h){
 			if(refused[c] == 1) setColor("orange");
 			else                setColor("cyan");
 			label = wellValue(counts[c], refused[c]);
-			Overlay.drawString(label, cw * i + border, ch * j + border + pt);
+			Overlay.drawString(label, ox + cw * i + border,
+			                   oy + ch * j + border + pt);
 		}
 	}
 	Overlay.show();

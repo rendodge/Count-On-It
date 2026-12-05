@@ -190,6 +190,20 @@ check("csv rows", lines.length, 3);
 check("csv header", lines[0], "one,two");
 
 // -- wells --------------------------------------------------------------------
+// -- the labelled margin -------------------------------------------------------
+// Wide enough for a two-digit column number, narrow enough to stay a border,
+// and clamped at both ends so a thumbnail and a 6000 px scan both work.
+check("a margin for a typical plate", coiLabelMargin(3000, 2000), 80);
+check("a small image gets the floor", coiLabelMargin(300, 200), 28);
+check("a middling one scales", coiLabelMargin(1500, 1000), 40);
+check("the SHORT side decides", coiLabelMargin(6000, 1000), 40);
+
+newImage("labels", "RGB black", 600, 400, 1);
+Overlay.remove;
+coiDrawWellLabels(8, 12, 40, 40, 520, 320);
+check("a label per row and per column", Overlay.size, 20);
+close();
+
 // Naming a well back to the tool, the way the receipt and the results file
 // name it. The inverse of coiWellLabel.
 check("B9 on an 8x12 grid", coiWellIndex("B9", 12, 8), 20);

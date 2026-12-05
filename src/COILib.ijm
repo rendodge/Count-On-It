@@ -814,17 +814,18 @@ function coiPanelOpen(tool, stepNo, stepCount, stepName, instructions){
 
 var COI_BOARD = "Log";
 
-function coiBoardShow(tool, stepNo, stepCount, stepName, instructions){
+function coiBoardShow(tool, stepNo, stepCount, stepName, label, instructions){
 	// No positioning here. The caller docks it once at the start of a batch,
 	// so that dragging the board somewhere else makes it STAY there - ImageJ
 	// saves a window's position when it closes, and setting the preference on
 	// every update would overwrite that every time.
 	print("\\Clear");
-	print("   COUNT ON-IT     " + coiLogoTail());
+	print("COUNT ON-IT     " + coiLogoTail() + "   " + tool + "   ");
 	print("");
-	print("   " + tool + "   -   step " + stepNo + " of " + stepCount);
-	print("   " + stepName);
+	print("step " + stepNo + " of " + stepCount + "   " + stepName + "   ");
 	print("");
+	print(label);
+	print(" ");
 	print(instructions);
 	return 1;
 }

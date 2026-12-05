@@ -890,15 +890,16 @@ function straightenPanel(label){
 			if(turned != 0)  note = "   Turned " + d2s(turned, 1) + " degrees.";
 			if(applied != 0) note = note + "  Total " + d2s(applied, 1) + ".";
 
-			coiBoardShow("GRIDIRON", 1, 6, "Straighten the plate",
-			    "   " + label + "\n \n" +
-			    "   TOOL   \\   line  (already selected)\n \n" +
+			coiBoardShow("GRIDIRON", 1, 6, "Straighten the plate", label,
 			    "   Drag along a straight edge of the array - the lid\n" +
 			    "   rim or the top row of wells, whichever is\n" +
-			    "   straighter. The plate turns as you let go.\n \n" +
+			    "   straighter. The plate turns as you let go.\n" +
+			    " \n" +
 			    "   It turns so your line points LEFT TO RIGHT, so\n" +
-			    "   drawing that edge RIGHT-TO-LEFT flips it 180.\n \n" +
-			    "   SPACE accepts. Draw nothing to skip.\n \n" + note);
+			    "   drawing that edge RIGHT-TO-LEFT flips it 180.\n" +
+			    " \n" +
+			    "   press SPACE to accept. Draw nothing to skip.\n" +
+			    " \n" + note);
 			drawn = true;
 		}
 
@@ -974,20 +975,22 @@ function gridPanel(label){
 					if(bw < MIN_BOX || bh < MIN_BOX)
 						size = "   That box is too small.";
 					coiBoardShow("GRIDIRON", 2, 6, "Put the grid on the array",
-					    "   " + label + "\n \n" +
-					    "   TOOL   [ ]   rectangle  (already selected)\n \n" +
+					    label,
 					    "   Drag so the box covers the WHOLE array, edge\n" +
-					    "   wells included. The plate is cropped to it.\n \n" +
+					    "   wells included. The plate is cropped to it.\n" +
+					    " \n" +
 					    "   The grid follows the box each time you let go\n" +
-					    "   of the mouse.\n \n" +
-					    "   SPACE accepts it.\n \n" + size);
+					    "   of the mouse.\n" +
+					    " \n" +
+					    "   press SPACE to accept.\n" +
+					    " \n" + size);
 				}
 			} else {
 				coiBoardShow("GRIDIRON", 2, 6, "Put the grid on the array",
-				    "   " + label + "\n \n" +
-				    "   TOOL   [ ]   rectangle  (already selected)\n \n" +
-				    "   Drag a rectangle round the whole array.\n \n" +
-				    "   SPACE accepts it.");
+				    label,
+				    "   Drag a rectangle round the whole array.\n" +
+				    " \n" +
+				    "   press SPACE to accept.");
 			}
 		}
 

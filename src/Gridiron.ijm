@@ -51,6 +51,7 @@
 LONG_EDGE = 3000;   // px; images are scaled so their long edge is this
 BAND      = 200;    // px of black band under the receipt image
 MIN_BOX   = 50;     // px; a rectangle smaller than this is a slip of the mouse
+MIN_LINE  = 20;     // px; shorter than this is a slip, not a straightening line
 
 // --------------------------------------------------------------- parameters --
 
@@ -291,7 +292,7 @@ run("Colors...", "selection=yellow");
 // Closing these first is what makes the placement stick: ImageJ reads the
 // stored position when the window is created, so one already open would
 // simply stay where it was.
-IMAGE_WIDTH = 0.6;
+IMAGE_WIDTH = 0.7;
 coiCloseWindow("Threshold");
 coiCloseWindow("ROI Manager");
 coiDockRight("threshold", 0.42);
@@ -299,6 +300,7 @@ coiDockRight("manager", 0.68);
 
 seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // rectangle, carried on
 gridX = 0; gridY = 0;                            // grid origin in the margined frame
+seedLine = newArray(0);                          // straightening line, carried on
 lowCut = -1; highCut = -1;
 notes  = "";
 grand  = 0;
@@ -324,7 +326,13 @@ for(n = 0; n < list.length; n++){
 		title = getTitle();
 		notes = "";
 
-		// --- 1. the grid ----------------------------------------------------
+		// --- 1. straighten ---------------------------------------------------
+		// Was a separate tool. A plate photographed at an angle has to be
+		// levelled before a rectangular grid can sit on it, and running two
+		// tools over the same folder to do that was busywork.
+		straightenPanel(counter + list[n]);
+
+		// --- 2. the grid ------------------------------------------------------
 		box = gridPanel(counter + list[n]);
 		run("Select None");
 		makeRectangle(box[0], box[1], box[2], box[3]);
@@ -340,7 +348,7 @@ for(n = 0; n < list.length; n++){
 		gridX = coiAddLabelMargin();
 		gridY = gridX;
 
-		// --- 1b. what a colony is -------------------------------------------
+		// --- 3. what a colony is -------------------------------------------
 		// Typing a pixel area is guesswork, and getting it wrong is what made
 		// every other number wrong: too small and plate-rim debris passes the
 		// filter AND sets the colony scale. Drawing round the smallest colony
@@ -370,18 +378,18 @@ for(n = 0; n < list.length; n++){
 		coiPlaceImage(IMAGE_WIDTH);
 		selectWindow(title);
 
-		// --- 2. channel ------------------------------------------------------
+		// --- 3b. channel ------------------------------------------------------
 		title = coiPickChannel(title, channel);
 		selectWindow(title);
 		coiPlaceImage(IMAGE_WIDTH);
 
-		// --- 3. threshold ----------------------------------------------------
+		// --- 4. threshold ----------------------------------------------------
 		selectWindow(title);
 		run("Remove Overlay");
 		if(lowCut < 0) setAutoThreshold("Default dark");
 		else           setThreshold(lowCut, highCut);
 		run("Threshold...");
-		coiPanelOpen("GRIDIRON", 3, 5, "Set the threshold",
+		coiPanelOpen("GRIDIRON", 4, 6, "Set the threshold",
 		    counter + list[n] + "\n \n" +
 		    "In the Threshold window, move the sliders until the\n" +
 		    "colonies are picked out in red and the agar is not.\n \n" +
@@ -393,11 +401,11 @@ for(n = 0; n < list.length; n++){
 		if(lowCut < 0) exit("No threshold was set.");
 		setThreshold(lowCut, highCut);
 
-		// --- 4. find the particles -------------------------------------------
+		// --- 4b. find the particles -------------------------------------------
 		if(method == "watershed") gridironWatershed();
 		else                      gridironPuddle();
 
-		// --- 5. count, then gather into wells --------------------------------
+		// --- 4c. count, then gather into wells --------------------------------
 		cellCounts   = newArray(cells);
 		cellParts    = newArray(cells);
 		cellScale    = newArray(cells);
@@ -529,7 +537,7 @@ for(n = 0; n < list.length; n++){
 		drawCellCounts(cellCounts, cellNA, gridX, gridY, gridW, gridH);
 		run("Set Scale...", "distance=" + gridW + " known=" + plateMM + " unit=mm");
 
-		// --- 6b. corrections by hand ------------------------------------------
+		// --- 5. corrections by hand ------------------------------------------
 		// The counter gets the easy wells right and the hard ones wrong, and
 		// only the operator can tell which is which. Edits are made on the ROI
 		// manager, then every well total is rebuilt from the ROI labels - the
@@ -539,7 +547,7 @@ for(n = 0; n < list.length; n++){
 			run("Select None");
 			setTool("multipoint");
 			roiManager("Show All with labels");
-			coiPanelOpen("GRIDIRON", 4, 5, "Correct it by hand",
+			coiPanelOpen("GRIDIRON", 5, 6, "Correct it by hand",
 			    counter + list[n] + "\n" +
 			    "Counted " + total + " over " + (cells - nRefused) +
 			    " countable wells of " + cells + ".\n \n" +
@@ -679,7 +687,7 @@ for(n = 0; n < list.length; n++){
 		                "   (" + rows + " x " + cols + " wells, " +
 		                nRefused + " N/A)", BAND);
 
-		// --- 7. accept, redo, or stop -----------------------------------------
+		// --- 6. accept, redo, or stop -----------------------------------------
 		// A count that is not a number must never reach the results file.
 		if(isNaN(total)){
 			exit("Gridiron could not count " + list[n] + ".\n \n" +
@@ -691,7 +699,7 @@ for(n = 0; n < list.length; n++){
 		// Non-blocking, so the image window stays usable while this is open -
 		// you can select it, zoom, and scroll the overlay before deciding.
 		thinnest = thinnestWell(cellScale, cellCounts, cellNA);
-		coiPanelOpen("GRIDIRON", 5, 5, "Check it, then choose",
+		coiPanelOpen("GRIDIRON", 6, 6, "Check it, then choose",
 		    counter + list[n] + "\n" +
 		    "Counted " + total + " over " + (cells - nRefused) +
 		    " countable wells of " + cells + ",\n" +
@@ -743,6 +751,62 @@ showStatus("GRIDIRON done - " + plates + " plate(s), " + grand + " colonies. Res
 
 // ------------------------------------------------------------------ steps --
 
+function straightenPanel(label){
+	// Step 1, folded in from Croptactular. The image turns so the line ends up
+	// pointing LEFT TO RIGHT, so the direction drawn matters: the same edge
+	// drawn right-to-left reads as 180 and flips the plate, which is the quick
+	// way to right an upside-down photograph.
+	//
+	// The old version polled the keyboard and had to hold off while the mouse
+	// button was down, because a pause mid-drag looks exactly like a finished
+	// line and the image rotated under the cursor. With the panel the macro is
+	// paused until OK, so that whole problem disappears.
+	setTool("line");
+	if(seedLine.length == 4)
+		makeLine(seedLine[0], seedLine[1], seedLine[2], seedLine[3]);
+
+	again = true;
+	while(again){
+		coiPanelOpen("GRIDIRON", 1, 6, "Straighten the plate",
+		    label + "\n \n" +
+		    "Draw a line along a straight edge of the array.\n" +
+		    "The image turns so your line points LEFT TO RIGHT,\n" +
+		    "so drawing that edge RIGHT-TO-LEFT flips the plate.\n \n" +
+		    "OK or Enter accepts. A line already level, or none\n" +
+		    "at all, turns nothing - so OK alone skips this.");
+		Dialog.addCheckbox("Straighten again", false);
+		Dialog.show();
+		again = Dialog.getCheckbox();
+
+		if(selectionType() == 5){
+			getLine(x1, y1, x2, y2, lineW);
+			a = coiLineAngle(x1, y1, x2, y2);
+			if(a == 360) a = 0;
+			// A bare click reads as 90 - coiLineAngle takes the vertical
+			// branch when dx is 0 - and would quarter-turn the plate on a slip.
+			if(a != 0){
+				if(coiLineLength(x1, y1, x2, y2) >= MIN_LINE){
+					// Carried to the next image BEFORE flattening, so a batch
+					// shot at one angle is levelled the same way throughout.
+					seedLine = newArray(x1, y1, x2, y2);
+					run("Rotate... ",
+					    "angle=" + a + " interpolation=Bilinear enlarge");
+					wait(100);
+					// Lay the line flat so it reads as 0 next time round;
+					// otherwise a 180 flip would ask to flip again, for ever.
+					// Built from the line's LENGTH, because a vertical line has
+					// x1 == x2 and an endpoint copy is zero-length, which also
+					// reads as 90.
+					flat = coiFlattenLine(x1, y1, x2, y2);
+					makeLine(flat[0], flat[1], flat[2], flat[3]);
+					coiPlaceImage(IMAGE_WIDTH);
+				}
+			}
+		}
+	}
+	run("Select None");
+}
+
 function gridPanel(label){
 	// Step 1. The grid is previewed inside the rectangle; adjust it with the
 	// panel still on screen, and tick "redraw" to see the preview move.
@@ -770,7 +834,7 @@ function gridPanel(label){
 		note = " ";
 		if(selectionType() != 0) note = "Draw a rectangle round the array first.";
 
-		coiPanelOpen("GRIDIRON", 1, 5, "Put the grid on the array",
+		coiPanelOpen("GRIDIRON", 2, 6, "Put the grid on the array",
 		    label + "\n \n" +
 		    "Drag the rectangle so it covers the whole array.\n" +
 		    "The wells are drawn inside it as a preview.\n \n" +
@@ -805,7 +869,7 @@ function colonyPanel(current){
 
 	again = true;
 	while(again){
-		coiPanelOpen("GRIDIRON", 2, 5, "Define the smallest colony",
+		coiPanelOpen("GRIDIRON", 3, 6, "Define the smallest colony",
 		    "Currently " + d2s(area, 0) + " px of area.\n" +
 		    "OK or Enter keeps it.\n \n" +
 		    "To change it, drag an oval over the SMALLEST\n" +
@@ -860,7 +924,7 @@ function gridironPuddle(){
 	run("Gaussian Blur...", "sigma=5");
 	run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=50");
 	run("Threshold...");
-	coiPanelOpen("GRIDIRON", 3, 5, "Set the second threshold",
+	coiPanelOpen("GRIDIRON", 4, 6, "Set the second threshold",
 	    "Puddle method.\n \n" +
 	    "The speckle has been eroded away and what survived\n" +
 	    "reinflated. Set the threshold on those blobs.\n \n" +

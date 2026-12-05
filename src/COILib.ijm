@@ -599,7 +599,7 @@ var COI_PANEL_Y = -1;
 
 function coiRightX(){
 	// Left edge of the right-hand column.
-	return round(screenWidth * 0.62);
+	return round(screenWidth * 0.72);
 }
 
 function coiFitBox(iw, ih, screenW, screenH, fraction){
@@ -635,7 +635,11 @@ function coiPlaceImage(fraction){
 	getDimensions(iw, ih, ich, isl, ifr);
 	box = coiFitBox(iw, ih, screenWidth, screenHeight, fraction);
 	if(box[0] < 1) return 0;            // nothing sensible to do
-	setLocation(0, 0, box[0], box[1]);
+	// Hard left, centred top to bottom: a wide plate then sits level with the
+	// panel instead of hugging the menu bar.
+	top = round((screenHeight - box[1]) / 2);
+	if(top < 0) top = 0;
+	setLocation(0, top, box[0], box[1]);
 	run("Scale to Fit");
 	return box[0];
 }

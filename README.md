@@ -6,7 +6,7 @@ Three tools, run from the **Plugins ▸ Count-On-It** menu:
 
 | Tool | Does | Version |
 |---|---|---|
-| **Croptactular** | Straighten and crop plate photographs, ready for the counters | 3 |
+| **Croptactular** | Straighten and crop — **folded into Gridiron**; still here for Circus | 3 |
 | **Circus** | Count colonies on circular plates | 3 |
 | **Gridiron** | Count colonies arrayed in a rectangular grid, well by well | 3 |
 
@@ -92,8 +92,8 @@ defaults after a relaunch — batch entire folder, min size 25, Open iterations 
 For plates where the colonies are arrayed in a grid of wells or spots. It
 reports a number **per well**, not per plate.
 
-**The screen is laid out for you.** The plate sits top left at 60% of the
-screen width, and the panel, the Threshold window and the ROI Manager go down
+**The screen is laid out for you.** The plate sits on the left at 70% of the
+screen width and centred vertically, and the panel, the Threshold window and the ROI Manager go down
 the right-hand column, so nothing you operate covers the plate you are reading.
 
 ImageJ reads a tool window's position from its preferences only when the window
@@ -112,12 +112,21 @@ on. **OK or Enter** advances it. The panel is non-blocking, so the image, the
 Threshold window and the ROI Manager all stay usable while it is up.
 
 ```
-1  put the grid on the array      tick "redraw" to move the preview
-2  define the smallest colony     OK keeps it; drag an oval to change
-3  set the threshold              carries to the next plate
-4  correct it by hand             edit outlines, or force a well's verdict
-5  check it, then choose          continue / redo / save and exit
+1  straighten the plate           draw a line along a straight edge
+2  put the grid on the array      tick "redraw" to move the preview
+3  define the smallest colony     OK keeps it; drag an oval to change
+4  set the threshold              carries to the next plate
+5  correct it by hand             edit outlines, or force a well's verdict
+6  check it, then choose          continue / redo / save and exit
 ```
+
+**Straightening and cropping are part of counting now**, not a separate tool.
+Step 1 levels the plate — the image turns so your line points *left to right*,
+so drawing the same edge right-to-left flips it 180, which is the quick way to
+right an upside-down photograph. An already-level line, or none at all, turns
+nothing, so OK alone skips it. Step 2's rectangle then does the cropping.
+
+The plate sits top left at 70% of the screen width, centred vertically.
 
 The image is cropped to the rectangle, then a **black margin** is added with
 the row letters down the left and the column numbers across the top. The labels

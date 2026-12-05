@@ -198,6 +198,18 @@ check("a small image gets the floor", coiLabelMargin(300, 200), 28);
 check("a middling one scales", coiLabelMargin(1500, 1000), 40);
 check("the SHORT side decides", coiLabelMargin(6000, 1000), 40);
 
+// The margin itself, on a real image: wide on the left and top for the labels,
+// a thin edge on the other two sides. Canvas Size anchors at ONE position, so
+// this takes two passes - a check that it ran both.
+newImage("margin", "RGB black", 600, 400, 1);
+m = coiAddLabelMargin();
+check("the margin is the computed width", m, coiLabelMargin(600, 400));
+edge = round(m / 3);
+check("left and top grew by the margin, right and bottom by a third",
+      getWidth(), 600 + m + edge);
+check("and the same vertically", getHeight(), 400 + m + edge);
+close();
+
 newImage("labels", "RGB black", 600, 400, 1);
 Overlay.remove;
 coiDrawWellLabels(8, 12, 40, 40, 520, 320);

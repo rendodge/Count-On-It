@@ -801,25 +801,31 @@ function coiPanelOpen(tool, stepNo, stepCount, stepName, instructions){
 // The cost is that there is no OK button, so the step commits on SPACE rather
 // than Enter, and the window is plainer than a dialog.
 
-var COI_BOARD = "COUNT ON-IT";
+// It is the LOG window. A window made with run("Text Window...") lands wherever
+// ImageJ feels like - usually dead centre, over the plate - and there is no
+// macro call that moves a non-image window. ImageJ only restores a position
+// for windows it keeps a preference key for, and "log.loc" is one of the
+// three that exist (the others being the Threshold window and the ROI
+// Manager, both already docked the same way).
+//
+// So the board is the Log, placed before it opens. Nothing else in the suite
+// prints, so it is free to use - but it IS cleared on every update, so
+// anything else in there goes.
+
+var COI_BOARD = "Log";
 
 function coiBoardShow(tool, stepNo, stepCount, stepName, instructions){
-	if(!isOpen(COI_BOARD)){
-		// Positioned the same way the tool windows are, and for the same
-		// reason: ImageJ reads a window's stored location when it is created.
-		call("ij.Prefs.set", COI_BOARD + ".loc",
-		     "" + coiRightX() + "," + round(screenHeight * 0.04));
-		run("Text Window...", "name=[" + COI_BOARD + "] width=56 height=24");
-	}
-	if(!isOpen(COI_BOARD)) return 0;          // refused: carry on regardless
-	print("[" + COI_BOARD + "]", "\\Clear");
-	print("[" + COI_BOARD + "]", "   COUNT ON-IT     " + coiLogoTail());
-	print("[" + COI_BOARD + "]", "");
-	print("[" + COI_BOARD + "]", "   " + tool + "   -   step " + stepNo +
-	                             " of " + stepCount);
-	print("[" + COI_BOARD + "]", "   " + stepName);
-	print("[" + COI_BOARD + "]", "");
-	print("[" + COI_BOARD + "]", instructions);
+	// No positioning here. The caller docks it once at the start of a batch,
+	// so that dragging the board somewhere else makes it STAY there - ImageJ
+	// saves a window's position when it closes, and setting the preference on
+	// every update would overwrite that every time.
+	print("\\Clear");
+	print("   COUNT ON-IT     " + coiLogoTail());
+	print("");
+	print("   " + tool + "   -   step " + stepNo + " of " + stepCount);
+	print("   " + stepName);
+	print("");
+	print(instructions);
 	return 1;
 }
 

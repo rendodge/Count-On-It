@@ -90,9 +90,16 @@ screen width and centred vertically, and the panel, the Threshold window and the
 the right-hand column, so nothing you operate covers the plate you are reading.
 
 ImageJ reads a tool window's position from its preferences only when the window
-is *created*, so Gridiron closes the Threshold and ROI Manager windows at the
-start of a batch and sets the position before they reopen. If you move one, it
-stays where you put it for the rest of that batch.
+is *created*, so Gridiron closes the Threshold window, the ROI Manager and the
+Log at the start of a batch and sets their positions before they reopen. If you
+move one, it stays where you put it for the rest of that batch.
+
+The board is the **Log** window for a mundane reason: a window made with
+`Text Window...` lands wherever ImageJ chooses, usually dead centre over the
+plate, and no macro call moves a non-image window. ImageJ only restores a
+position for windows it keeps a preference key for, and `log.loc` is one of the
+three that exist. Nothing else in the suite prints, so the Log is free — but it
+*is* cleared on every update, so anything else in it will go.
 
 Setup is **two screens**: the first holds what changes between batches, and
 everything else keeps its remembered value unless you tick *Change the advanced
@@ -115,7 +122,8 @@ Threshold window and the ROI Manager all stay usable while it is up.
 
 **Steps 1 and 2 are live**, and the only two without the control panel. A
 dialog pauses the macro while it is open, so nothing can turn or redraw; these
-two use a text board instead, which pauses nothing, and commit on **SPACE**.
+two use the **Log window as an instructions board** instead, which pauses
+nothing, and commit on **SPACE**.
 Both act on the mouse-*release* edge, so nothing happens under the cursor half
 way through a drag.
 

@@ -318,8 +318,10 @@ run("Colors...", "selection=yellow");
 IMAGE_WIDTH = 0.7;
 coiCloseWindow("Threshold");
 coiCloseWindow("ROI Manager");
+coiCloseWindow("Log");                 // the instructions board for steps 1-2
 coiDockRight("threshold", 0.42);
 coiDockRight("manager", 0.68);
+coiDockRight("log", 0.04);
 
 seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // rectangle, carried on
 gridX = 0; gridY = 0;                            // grid origin in the margined frame
@@ -911,7 +913,9 @@ function straightenPanel(label){
 		wait(20);
 	}
 
-	coiBoardClose();
+	// NOT closed here: step 2 rewrites the same board. Closing it between the
+	// two would flicker, and would lose the spot if the operator had dragged
+	// it somewhere they preferred.
 	run("Select None");
 }
 

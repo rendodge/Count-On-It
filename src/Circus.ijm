@@ -26,7 +26,6 @@
 
 //@@COILIB@@
 
-LONG_EDGE  = 3000;   // px; Circus worked at 3000, Croptactular at 4000
 CROP_TO    = 1.1;    // crop to this multiple of the plate circle
 BAND       = 200;    // px of black band under the receipt image
 
@@ -34,10 +33,27 @@ BAND       = 200;    // px of black band under the receipt image
 
 coiRequireIJ(1.53);
 
+// Two screens, as Gridiron has: the first holds what changes between batches,
+// and everything else keeps its remembered value unless the advanced tick is
+// set. Read first so that leaving the second screen shut keeps those values
+// rather than zeroing them.
+maxSize     = coiRecall("circus.maxsize", "Infinity");
+minCirc     = coiRecallNum("circus.mincirc", 0.5);
+maxAspect   = coiRecallNum("circus.maxaspect", 2.5);
+meanCirc    = coiRecallNum("circus.meancirc", 0.85);
+clumpPick   = coiRecall("circus.clump", "same part of the plate");
+if(indexOf(clumpPick, "same part") < 0) clumpPick = "whole plate";
+else                                    clumpPick = "same part of the plate";
+gridCells   = coiRecallNum("circus.cells", 4);
+perCell     = coiRecallNum("circus.percell", 5);
+openIters   = coiRecallNum("circus.open", 3);
+rimReject   = coiRecallNum("circus.rimreject", 1);
+rimElong    = coiRecallNum("circus.rimelong", 1.5);
+rimTol      = coiRecallNum("circus.rimtol", 35);
+longEdge    = coiRecallNum("circus.longedge", 6000);
+
 Dialog.create("CIRCUS " + coiVersion());
-	Dialog.addMessage("Counts colonies on circular plates.");
-	Dialog.addMessage("Set the parameters once; they are applied to every image\n" +
-	                  "in the batch and recorded in the results file.");
+	Dialog.addMessage("COUNT ON-IT   " + coiLogoTail(), 15, "#0F6E56");
 
 	Dialog.addChoice("Source:", newArray("Batch entire folder",
 	                                     "Start from current image",
@@ -46,91 +62,96 @@ Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addDirectory("Images from:", coiRecall("circus.srcdir", ""));
 	Dialog.addDirectory("Receipts to:",  coiRecall("circus.outdir", ""));
 
-	Dialog.addMessage("Particle filter:");
-	Dialog.addNumber("Smallest colony (px of area):", coiRecallNum("circus.minsize", 300));
-	Dialog.addString("Max size (px):", coiRecall("circus.maxsize", "Infinity"), 10);
-	Dialog.addNumber("Min circularity:", coiRecallNum("circus.mincirc", 0.5));
-	Dialog.addNumber("Max aspect ratio:", coiRecallNum("circus.maxaspect", 2.5));
+	// An AREA, not a diameter, and the number everything else rests on: too
+	// small and plate debris both passes the filter and sets the colony scale.
+	Dialog.addNumber("Smallest colony (px area):", coiRecallNum("circus.minsize", 300));
+	Dialog.addToSameRow();
+	Dialog.addCheckbox("set it by drawing", coiRecallNum("circus.bysize", 1));
 
-	Dialog.addMessage("Counting:");
-	// v2 hard-coded this at 0.85 where nobody could see it, yet it decides which
-	// particles set the scale for every clump estimate on the plate.
-	Dialog.addNumber("Round enough to be one colony (circularity):",
-	                 coiRecallNum("circus.meancirc", 0.85));
+	Dialog.addNumber("Plate diameter (mm):", coiRecallNum("circus.plate", 88));
 
-	// How a blob is turned into a number of colonies. v2 divided by a
-	// larger-than-typical colony and subtracted a standard deviation first,
-	// which is why a blob plainly holding four came out as 2.
-	Dialog.addChoice("Size a clump against:",
-	                 newArray("local colony area", "typical colony area"),
-	                 coiRecall("circus.clump", "local colony area"));
-	// Colony size varies across a crowded plate - roomy edges grow large
-	// colonies, the crowded middle small ones - so one mean for the whole plate
-	// reads clumps low in the middle and high at the edge. "local" takes the
-	// typical colony from each part of the plate separately.
-	Dialog.addNumber("   local: grid cells across the plate:",
-	                 coiRecallNum("circus.cells", 4));
-	Dialog.addNumber("   local: colonies needed per cell:",
-	                 coiRecallNum("circus.percell", 5));
-
-	// Reflections off the plate rim are as bright as colonies, so no threshold
-	// separates them - but they are only a few pixels WIDE however long they
-	// run, and a morphological Open deletes anything thinner than its
-	// structuring element. 0 disables it, which is what 2beta did.
-	Dialog.addNumber("Open iterations (removes thin reflections):",
-	                 coiRecallNum("circus.open", 3));
-
-	// Reflections off the plate wall run ALONG the rim; a colony sitting on the
-	// rim does not point anywhere in particular. Elongated particles near the
-	// edge whose long axis follows the tangent are discarded, so rim colonies
-	// survive and rim streaks do not.
-	Dialog.addCheckbox("Discard streaks that follow the rim",
-	                   coiRecallNum("circus.rimreject", 1));
-	// LOWER rejects more: a lower bar means stubbier particles still count as
-	// streaks. Raise it to protect oval colonies sitting on the rim.
-	Dialog.addNumber("   streak must be this elongated (lower = reject more):",
-	                 coiRecallNum("circus.rimelong", 1.5));
-	// HIGHER rejects more: more slack between the particle and the rim line.
-	Dialog.addNumber("   within this many degrees of the rim (higher = reject more):",
-	                 coiRecallNum("circus.rimtol", 35));
-
-
-	Dialog.addChoice("Selection method:", newArray("watershed", "puddle"),
-	                 coiRecall("circus.method", "watershed"));
 	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
 	                 coiRecall("circus.channel", "grays"));
-	Dialog.addCheckbox("Pause on each plate to correct the selection by hand",
+	Dialog.addToSameRow();
+	Dialog.addChoice("Method:", newArray("watershed", "puddle"),
+	                 coiRecall("circus.method", "watershed"));
+
+	Dialog.addString("Receipt suffix:", coiRecall("circus.suffix", "-COI-Receipt"), 14);
+
+	Dialog.addCheckbox("Pause on each plate to correct by hand",
 	                   coiRecallNum("circus.manual", 1));
-	Dialog.addNumber("Plate diameter (mm):", coiRecallNum("circus.plate", 88));
-	Dialog.addString("Receipt suffix:", coiRecall("circus.suffix", "-COI-Receipt"), 16);
+	Dialog.addCheckbox("Change the advanced settings", 0);
 Dialog.show();
 
-source     = Dialog.getChoice();
-srcField   = coiDirPath(Dialog.getString());
-outField   = coiDirPath(Dialog.getString());
-minSize    = Dialog.getNumber();
-maxSize    = String.trim(Dialog.getString());
-minCirc    = Dialog.getNumber();
-maxAspect  = Dialog.getNumber();
-meanCirc   = Dialog.getNumber();
-clumpPick  = Dialog.getChoice();
-gridCells  = Dialog.getNumber();
-perCell    = Dialog.getNumber();
-clumpMode  = "typical";
-if(startsWith(clumpPick, "local")) clumpMode = "local";
+source      = Dialog.getChoice();
+channel     = Dialog.getChoice();
+method      = Dialog.getChoice();
+
+srcField    = coiDirPath(Dialog.getString());
+outField    = coiDirPath(Dialog.getString());
+suffix      = Dialog.getString();
+
+minSize     = Dialog.getNumber();
+plateMM     = Dialog.getNumber();
+
+sizeByEye   = Dialog.getCheckbox();
+allowManual = Dialog.getCheckbox();
+advanced    = Dialog.getCheckbox();
+
+if(advanced){
+	Dialog.create("CIRCUS - advanced");
+		Dialog.addMessage("Particle filter:", 12);
+		Dialog.addString("Max size (px):", maxSize, 10);
+		Dialog.addToSameRow();
+		Dialog.addNumber("Min circularity:", minCirc);
+		Dialog.addNumber("Max aspect ratio:", maxAspect);
+		Dialog.addToSameRow();
+		Dialog.addNumber("Open iterations at a 300 px colony:", openIters);
+
+		Dialog.addMessage("Counting:", 12);
+		Dialog.addNumber("Round enough to be one colony:", meanCirc);
+		// Colony size varies across a crowded plate - roomy edges grow large
+		// colonies, the crowded middle small ones - so one figure for the
+		// whole plate reads clumps low in the middle and high at the edge.
+		Dialog.addChoice("Size a clump against:",
+		                 newArray("same part of the plate", "whole plate"), clumpPick);
+		Dialog.addToSameRow();
+		Dialog.addNumber("grid cells across:", gridCells);
+		Dialog.addNumber("colonies needed per cell:", perCell);
+
+		Dialog.addMessage("Reflections off the rim:", 12);
+		// A reflection runs ALONG the rim; a colony sitting on the rim points
+		// nowhere in particular. Elongated particles near the edge whose long
+		// axis follows the tangent are discarded, so rim colonies survive.
+		Dialog.addCheckbox("Discard streaks that follow the rim", rimReject);
+		// LOWER rejects more; HIGHER tolerance rejects more.
+		Dialog.addNumber("streak this elongated (lower = reject more):", rimElong);
+		Dialog.addToSameRow();
+		Dialog.addNumber("within this many degrees:", rimTol);
+
+		Dialog.addNumber("Downscale the plate only if wider than (px):", longEdge);
+	Dialog.show();
+
+	clumpPick   = Dialog.getChoice();
+	maxSize     = String.trim(Dialog.getString());
+	minCirc     = Dialog.getNumber();
+	maxAspect   = Dialog.getNumber();
+	openIters   = Dialog.getNumber();
+	meanCirc    = Dialog.getNumber();
+	gridCells   = Dialog.getNumber();
+	perCell     = Dialog.getNumber();
+	rimElong    = Dialog.getNumber();
+	rimTol      = Dialog.getNumber();
+	longEdge    = Dialog.getNumber();
+	rimReject   = Dialog.getCheckbox();
+}
+
+clumpMode = "typical";
+if(startsWith(clumpPick, "same part")) clumpMode = "local";
 
 // A particle below this multiple of a typical colony is ONE colony, round or
 // not, rather than being divided. See coiCountColonies.
 SPLIT_ABOVE = 1.5;
-openIters  = Dialog.getNumber();
-rimReject  = Dialog.getCheckbox();
-rimElong   = Dialog.getNumber();
-rimTol     = Dialog.getNumber();
-method     = Dialog.getChoice();
-channel    = Dialog.getChoice();
-allowManual = Dialog.getCheckbox();
-plateMM    = Dialog.getNumber();
-suffix     = Dialog.getString();
 
 coiPrefSet("circus.source", source);
 coiPrefSet("circus.minsize", minSize);
@@ -145,6 +166,8 @@ coiPrefSet("circus.open", openIters);
 coiPrefSet("circus.rimreject", rimReject);
 coiPrefSet("circus.rimelong", rimElong);
 coiPrefSet("circus.rimtol", rimTol);
+coiPrefSet("circus.longedge", longEdge);
+coiPrefSet("circus.bysize", sizeByEye);
 coiPrefSet("circus.method", method);
 coiPrefSet("circus.channel", channel);
 coiPrefSet("circus.manual", allowManual);
@@ -207,6 +230,17 @@ coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
 
 run("Colors...", "selection=yellow");
 
+// The plate on the left, the panel and the tool windows down the right.
+// Closing these first is what makes the placement stick: ImageJ reads the
+// stored position when a window is created.
+IMAGE_WIDTH = 0.7;
+coiCloseWindow("Threshold");
+coiCloseWindow("ROI Manager");
+coiCloseWindow("Log");
+coiDockRight("threshold", 0.42);
+coiDockRight("manager", 0.68);
+coiDockRight("log", 0.04);
+
 seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // circle as drawn, carried on
 plateX = -1; plateY = -1; plateW = -1; plateH = -1;   // the same circle after the crop
 lowCut = -1; highCut = -1;
@@ -226,10 +260,13 @@ for(n = 0; n < list.length; n++){
 
 		setBatchMode("hide");
 		open(srcDir + list[n]);
-		coiResizeLongEdge(LONG_EDGE, 1);     // 1: turn a portrait photo landscape
+		// A ceiling on work, not a target: resampling costs the detail that
+		// is hardest to spare, and enlarging a smaller plate gains nothing.
+		// 1: a portrait photograph is turned landscape, which is safe here
+		// because Circus never asks the operator to choose an orientation.
+		coiCapLongEdge(longEdge, 1);
 		setBatchMode("exit and display");
-		run("Maximize");
-		run("Scale to Fit");
+		coiPlaceImage(IMAGE_WIDTH);
 
 		title = getTitle();
 		notes = "";
@@ -244,9 +281,15 @@ for(n = 0; n < list.length; n++){
 			makeOval(seedX, seedY, seedW, seedH);
 		}
 		setTool("oval");
-		showStatus("CIRCUS " + counter + "put the circle on the plate, then OK");
-		waitForUser("CIRCUS  " + counter + list[n],
-		            "Adjust the circle so it sits on the plate,\nthen press OK.");
+		coiPanelOpen("CIRCUS", 1, 5, "Put the circle on the plate",
+		    counter + list[n] + "\n \n" +
+		    "TOOL   ( )   oval  (already selected)\n \n" +
+		    "Drag the circle so it sits on the plate itself,\n" +
+		    "not the dish rim. The image is cropped to 1.1x it,\n" +
+		    "so the bench and the holder go before anything is\n" +
+		    "measured.\n \n" +
+		    "The circle carries to the next plate.");
+		Dialog.show();
 		if(selectionType() != 1 && selectionType() != 0)
 			exit("A circular selection is needed to mark the plate.");
 		getSelectionBounds(seedX, seedY, seedW, seedH);
@@ -269,24 +312,47 @@ for(n = 0; n < list.length; n++){
 		plateX = seedX - cropX;  plateY = seedY - cropY;
 		plateW = seedW;          plateH = seedH;
 
-		// A clean copy to compose the receipt against.
 		run("Select None");
-		run("Duplicate...", "title=Overlay_" + title);
-		overlayTitle = getTitle();
-		selectWindow(title);
+		coiPlaceImage(IMAGE_WIDTH);
 
-		// --- 2. channel ------------------------------------------------------
-		title = coiPickChannel(title, channel);
+		// --- 2. what a colony is ----------------------------------------------
+		// Offered on every plate. OK alone keeps the current figure, so the
+		// cost on an unchanged plate is one keypress.
+		if(sizeByEye){
+			minSize = circusColonySize(minSize, counter + list[n]);
+			coiPrefSet("circus.minsize", minSize);
+		}
+
+		// The photograph stays untouched and becomes the receipt; a copy is
+		// destroyed to find the particles. A copy is unavoidable either way,
+		// because Convert to Mask replaces the pixels - what matters is which
+		// one survives. The old arrangement segmented the original and pasted
+		// a saved photograph back over the mask to build the receipt.
+		plateTitle = title;
+		run("Duplicate...", "title=COI-work");
+		workTitle = getTitle();
+
+		// --- 2b. channel ------------------------------------------------------
+		// On the copy, so the receipt keeps its colour.
+		workTitle = coiPickChannel(workTitle, channel);
+		selectWindow(workTitle);
+		coiPlaceImage(IMAGE_WIDTH);
 
 		// --- 3. threshold ----------------------------------------------------
-		selectWindow(title);
+		selectWindow(workTitle);
 		run("Remove Overlay");
 		if(lowCut < 0) setAutoThreshold("Default dark");
 		else           setThreshold(lowCut, highCut);
 		run("Threshold...");
-		showStatus("CIRCUS " + counter + "set the threshold so colonies are red, then OK");
-		waitForUser("CIRCUS  " + counter + list[n],
-		            "Set the threshold so the colonies are picked out,\nthen press OK.");
+		coiPanelOpen("CIRCUS", 3, 5, "Set the threshold",
+		    counter + list[n] + "\n \n" +
+		    "In the Threshold window on the right, move the sliders\n" +
+		    "until the colonies are red and the agar is not.\n \n" +
+		    "Faint colonies need the LOWER slider pulled down; if\n" +
+		    "the agar starts filling in, you have gone too far.\n \n" +
+		    "A colony exists from here on only if it is red NOW.\n" +
+		    "The setting carries to the next plate.");
+		Dialog.show();
 		getThreshold(lowCut, highCut);
 		if(lowCut < 0) exit("No threshold was set.");
 		setThreshold(lowCut, highCut);
@@ -349,13 +415,16 @@ for(n = 0; n < list.length; n++){
 		}
 
 		// --- 6. compose the overlay --------------------------------------------
-		selectWindow(title);
+		// Straight onto the photograph. The ROIs are in the same coordinates
+		// as the copy they were found on, so they land correctly.
+		coiCloseWindow(workTitle);
+		selectWindow(plateTitle);
+		coiPlaceImage(IMAGE_WIDTH);
+		Overlay.remove;
 		roiManager("Show All with labels");
-		run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
 		makeOval(plateX, plateY, plateW, plateH);
 		run("Overlay Options...", "stroke=black width=3 fill=none");
 		Overlay.addSelection;
-		run("Set Scale...", "distance=" + plateW + " known=" + plateMM + " unit=mm");
 
 		// --- 6b. corrections by hand -------------------------------------------
 		// The counter gets the easy cases right and the hard ones wrong, and
@@ -368,14 +437,18 @@ for(n = 0; n < list.length; n++){
 			run("Select None");
 			setTool("multipoint");
 			roiManager("Show All with labels");
-			showStatus("CIRCUS " + counter + "correct the selection, then OK");
-			waitForUser("CIRCUS  " + counter + list[n],
-			    "Counted " + total + ". Correct it if you need to:\n \n" +
-			    "  REMOVE  - click an outline, or its row in the ROI Manager,\n" +
-			    "            and press Delete there\n" +
-			    "  ADD     - with the multi-point tool, click each colony that\n" +
-			    "            was missed\n \n" +
-			    "Then press OK.");
+			coiPanelOpen("CIRCUS", 4, 5, "Correct it by hand",
+			    counter + list[n] + "\n" +
+			    "Counted " + total + ".\n \n" +
+			    "TOOL   .:   multi-point  (already selected)\n \n" +
+			    "1  REMOVE FIRST - click an outline, or its row in\n" +
+			    "   the ROI Manager on the right, then Delete there\n" +
+			    "2  THEN ADD - click each colony that was missed\n \n" +
+			    "That order matters: selecting an outline replaces\n" +
+			    "the multi-point selection, so points added before\n" +
+			    "a deletion are lost.");
+			coiPanelLegend();
+			Dialog.show();
 
 			// Points left on the image become colonies, drawn at the size the
 			// counter believes a colony to be so the receipt reads sensibly.
@@ -400,6 +473,7 @@ for(n = 0; n < list.length; n++){
 		// --- 6c. the band, applied last ----------------------------------------
 		// After the corrections, so the printed number is the final one, and so
 		// the canvas is not resized underneath the ROIs while they are edited.
+		run("Set Scale...", "distance=" + plateW + " known=" + plateMM + " unit=mm");
 		coiStampReceipt(list[n], "Colonies counted = " + total, BAND);
 
 		// --- 7. accept, redo, or stop ------------------------------------------
@@ -413,14 +487,16 @@ for(n = 0; n < list.length; n++){
 
 		// Non-blocking, so the image window stays usable while this is open -
 		// you can select it, zoom, and scroll the overlay before deciding.
-		showStatus("CIRCUS " + counter + "inspect the overlay, zoom as needed");
-		Dialog.createNonBlocking("CIRCUS  " + counter + list[n]);
-		Dialog.addMessage("Counted " + total + " colonies from " + nResults + " particles.\n" +
-		                  "Automatic count was " + autoTotal + "; " + manualAdded + " added by hand.\n" +
-		                  nStreaks + " discarded as reflections off the rim (magenta).\n" +
-		                  "Scale set by " + COI_SCALE_N + " round particle(s): area " +
-		                  d2s(COI_SCALE_MIN, 0) + " / " + d2s(COI_SCALE_MEAN, 0) + " / " +
-		                  d2s(COI_SCALE_MAX, 0) + " (min/mean/max).");
+		coiPanelOpen("CIRCUS", 5, 5, "Check it, then choose",
+		    counter + list[n] + "\n" +
+		    "Counted " + total + " from " + nResults + " particles.\n" +
+		    "Automatic " + autoTotal + ", added by hand " + manualAdded + ".\n \n" +
+		    "Scale: " + COI_SCALE_N + " round colony(s), median area " +
+		    d2s(COI_SCALE_MEAN, 0) + ".\n" +
+		    nStreaks + " discarded as reflections off the rim.\n \n" +
+		    "A total resting on one or two round colonies is\n" +
+		    "worth a second look.");
+		coiPanelLegend();
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
 		Dialog.show();
@@ -462,6 +538,43 @@ showStatus("CIRCUS done - " + list.length + " plate(s), " + grand + " colonies. 
 
 // ------------------------------------------------------------------ steps --
 
+function circusColonySize(current, label){
+	// Step 2, on every plate. Drag an oval over the smallest colony and its
+	// area becomes the minimum; OK with nothing drawn keeps what is there.
+	//
+	// The selection is cleared on entry precisely so that OK alone is the
+	// "unchanged" answer - otherwise the plate circle from step 1 would be
+	// measured and silently become the new minimum.
+	run("Select None");
+	setTool("oval");
+	area = current;
+
+	again = true;
+	while(again){
+		coiPanelOpen("CIRCUS", 2, 5, "Define the smallest colony",
+		    label + "\n \n" +
+		    "Currently " + d2s(area, 0) + " px of area.\n" +
+		    "OK or Enter keeps it.\n \n" +
+		    "TOOL   ( )   oval  (already selected)\n \n" +
+		    "To change it, drag an oval over the SMALLEST thing\n" +
+		    "you would call a colony on THIS plate. Below it is\n" +
+		    "debris: not counted, and not allowed to set the\n" +
+		    "colony scale.");
+		Dialog.addCheckbox("Measure again", false);
+		Dialog.show();
+		again = Dialog.getCheckbox();
+
+		if(selectionType() == 0 || selectionType() == 1){
+			getRawStatistics(picked);     // pixels: minSize is a pixel area
+			if(picked > 0) area = picked;
+		}
+	}
+
+	run("Select None");
+	if(area < 1) area = current;
+	return area;
+}
+
 function circusWatershed(){
 	run("Remove Overlay");
 	setOption("BlackBackground", false);
@@ -479,7 +592,7 @@ function circusWatershed(){
 	// Analyze Particles and the filter silently used remembered values.
 	run("Analyze Particles...",
 	    "size=" + minSize + "-" + maxSize +
-	    " circularity=" + minCirc + "-1.00 show=Overlay display add");
+	    " circularity=" + minCirc + "-1.00 show=Nothing display add");
 }
 
 function circusPuddle(){
@@ -493,10 +606,14 @@ function circusPuddle(){
 	run("Remove Overlay");
 	if(roiManager("count") > 0) roiManager("reset");
 	run("Gaussian Blur...", "sigma=5");
-	run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=50");
+	run("Add Image...", "image=" + plateTitle + " x=0 y=0 opacity=50");
 	run("Threshold...");
-	waitForUser("CIRCUS", "Puddle: set the second threshold on the\n" +
-	                      "reinflated blobs, then press OK.");
+	coiPanelOpen("CIRCUS", 3, 5, "Set the second threshold",
+	    "Puddle method.\n \n" +
+	    "The speckle has been eroded away and what survived\n" +
+	    "reinflated. Set the threshold on those blobs.\n \n" +
+	    "Touching colonies read as one blob here, by design.");
+	Dialog.show();
 	getThreshold(puddleLow, puddleHigh);
 	setThreshold(puddleLow, puddleHigh);
 	run("Convert to Mask");
@@ -504,5 +621,5 @@ function circusPuddle(){
 	run("Set Measurements...",
 	    "area centroid center perimeter shape fit display redirect=None decimal=3");
 	run("Analyze Particles...",
-	    "size=" + minSize + "-" + maxSize + " show=Overlay display add");
+	    "size=" + minSize + "-" + maxSize + " show=Nothing display add");
 }

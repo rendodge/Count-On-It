@@ -480,6 +480,70 @@ def lint_call_arity(text: str, label: str) -> list:
     return problems
 
 
+CALL_NAME = re.compile(r'(?:^|[^\w.])(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(')
+NOT_A_CALL = {"if", "while", "for", "return", "function", "else", "print",
+              "and", "or", "not"}
+
+
+def imagej_function_names(app) -> set:
+    """Macro function names ImageJ itself knows, read out of ij-*.jar.
+
+    Taken from the constant pools of ij/macro/Functions.class and
+    MacroConstants.class - every macro function name is a string literal
+    there. Approximate (it also picks up unrelated identifiers) which is the
+    right way round: a few extra names mean a missed warning, never a false
+    one.
+    """
+    import zipfile
+    jars = sorted((app / "jars").glob("ij-*.jar")) if app else []
+    if not jars:
+        return set()
+    names = set()
+    try:
+        with zipfile.ZipFile(jars[-1]) as z:
+            for member in ("ij/macro/Functions.class", "ij/macro/MacroConstants.class"):
+                try:
+                    blob = z.read(member)
+                except KeyError:
+                    continue
+                for chunk in re.split(rb"[^\x20-\x7e]+", blob):
+                    for word in re.findall(rb"[A-Za-z_][A-Za-z0-9_]{1,24}", chunk):
+                        names.add(word.decode())
+    except Exception:
+        return set()
+    return names
+
+
+def lint_unknown_calls(text: str, label: str, known: set) -> list:
+    """A call to something neither defined here nor known to ImageJ.
+
+    IJ1 reports this as "Undefined identifier" at RUN time, so a typo in a
+    GUI-bound function reaches a real plate. Skipped entirely when the name
+    table could not be read, rather than guessed at.
+    """
+    if not known:
+        return []
+    mine = set(FUNC_DEF.findall(text))
+    problems, seen = [], set()
+    for lineno, raw in enumerate(strip_comments_block(text).split("\n"), 1):
+        # String contents first: an instruction like "round colony(s)" or
+        # "Plate diameter (mm)" otherwise reads as a call to colony() or
+        # diameter(). Every false positive on the first run was one of these.
+        raw = STRING_LIT.sub('""', raw)
+        for name in CALL_NAME.findall(raw):
+            if name in mine or name in known or name in NOT_A_CALL:
+                continue
+            if name in seen:
+                continue
+            seen.add(name)
+            problems.append(
+                f"{label}:{lineno}: '{name}(...)' is neither defined here nor a "
+                f"function ImageJ knows. IJ1 reports that at run time, so in a "
+                f"GUI-bound function it reaches a real plate."
+            )
+    return problems
+
+
 def lint(text: str, label: str) -> list:
     """Find bare variable names used as values in run() option strings."""
     variables = collect_variables(text)
@@ -545,6 +609,10 @@ def main():
     if not tools:
         sys.exit(f"no tools in {SRC}")
 
+    known = imagej_function_names(args.fiji or find_fiji())
+    if not known:
+        print("note: could not read ImageJ's function names; skipping that check")
+
     built, problems = {}, []
     for tool in tools:
         text = assemble(tool, lib_text)
@@ -557,6 +625,7 @@ def main():
         problems += lint_dialog_order(text, tool.stem)
         problems += lint_reserved_names(text, tool.stem)
         problems += lint_call_arity(text, tool.stem)
+        problems += lint_unknown_calls(text, tool.stem, known)
         depth = brace_depth(text)
         if depth != 0:
             problems.append(f"{tool.stem}: braces do not balance (depth {depth:+d})")

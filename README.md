@@ -45,13 +45,21 @@ or raise `coiRequireIJ` to the version actually used.
 
 ### Circus
 
-Set the parameters once; they apply to every plate in the batch and are recorded
-with every count. Per plate: put the circle on the plate, **OK**; set the
-threshold, **OK**; correct the selection by hand if you need to, **OK**; then
-Continue, Redo, or Save and exit.
+Setup is two screens, as Gridiron's is, and the plate is laid out the same way
+— left at 70% of the screen width, tool windows down the right. Five steps from
+one control panel, **OK or Enter** each time:
 
-Once the circle is set the image is cropped to 1.1× it, so the bench and the
-plate holder are gone before anything is measured.
+```
+1  put the circle on the plate     cropped to 1.1x it
+2  define the smallest colony      OK keeps it; drag an oval to change
+3  set the threshold               carries to the next plate
+4  correct it by hand              remove outlines first, then add points
+5  check it, then choose           continue / redo / save and exit
+```
+
+No live steps: nothing here previews as you drag, so every step can use the
+panel. Cropping to 1.1× the circle removes the bench and the plate holder
+before anything is measured.
 
 **Overruling a verdict.** Step 4 has two fields, *Force to N/A* and *Force to
 count*. Type well labels the way the receipt names them — `B9 C3`, commas or
@@ -495,6 +503,10 @@ decides how to parse an expression from how it starts, and gives no useful error
 when it guesses wrong.
 
 ```ijm
+notAFunction()                         // an undefined identifier is reported
+                                       // at RUN time too; build.py knows
+                                       // ImageJ's own function names, read
+                                       // out of ij-*.jar
 f(a, b, c)                             // wrong argument count is reported at
                                        // RUN time, and only when the line
                                        // executes - so in a GUI-bound
@@ -573,8 +585,6 @@ tools in Fiji.
 
 ### Known gaps
 
-- Circus still has the old tall single-screen dialog and no screen layout,
-  where Gridiron has two short screens and places its windows.
 - The old-versus-new count comparison on real plates was never done, and the
   2beta options it needed have since been removed as wrong. The six test plates
   in `DOCUMENTATION/WF-Claude-Notebook.txt` are the record of what was checked

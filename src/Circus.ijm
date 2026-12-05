@@ -226,7 +226,7 @@ for(n = 0; n < list.length; n++){
 
 		setBatchMode("hide");
 		open(srcDir + list[n]);
-		coiResizeLongEdge(LONG_EDGE);
+		coiResizeLongEdge(LONG_EDGE, 1);     // 1: turn a portrait photo landscape
 		setBatchMode("exit and display");
 		run("Maximize");
 		run("Scale to Fit");

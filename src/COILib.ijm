@@ -348,9 +348,16 @@ function coiCsvAppend(path, row){
 
 // ------------------------------------------------------------- image prep --
 
-function coiResizeLongEdge(target){
-	// Scale so the long edge is `target` px, keeping aspect, and put the image
-	// landscape. v2 passed "height=hh" with hh as a bare name, so this never ran.
+function coiResizeLongEdge(target, landscape){
+	// Scale so the long edge is `target` px, keeping aspect. v2 passed
+	// "height=hh" with hh as a bare name, so this never ran at all.
+	//
+	// `landscape` turns a portrait image a quarter turn. That is right when
+	// this runs on a freshly opened photograph and WRONG once the operator has
+	// straightened one: they have just chosen an orientation, and a 12 x 8
+	// array cropped portrait would be turned on its side - rows and columns
+	// swapped - with no indication why.
+	if(target < 1) return 0;
 	getDimensions(w, h, ch, sl, fr);
 	if(w >= h){
 		newW = target;
@@ -360,7 +367,10 @@ function coiResizeLongEdge(target){
 		newH = target;
 	}
 	run("Size...", "width=" + newW + " height=" + newH + " depth=1 average interpolation=Bilinear");
-	if(newH > newW) run("Rotate 90 Degrees Right");
+	if(landscape != 0){
+		if(newH > newW) run("Rotate 90 Degrees Right");
+	}
+	return maxOf(newW, newH);
 }
 
 function coiPickChannel(title, channel){

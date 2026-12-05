@@ -121,7 +121,14 @@ nothing, so OK alone skips it. Step 2's rectangle then does the cropping.
 
 The plate sits top left at 70% of the screen width, centred vertically.
 
-The image is cropped to the rectangle, then a **black margin** is added with
+The image is cropped to the rectangle and **then resized** so its long edge is
+3000 px — an advanced setting. Resizing after the crop rather than on opening
+means that figure describes the *array*, not whatever margin the photograph
+happened to include, so every pixel setting downstream — smallest colony, blur,
+Open iterations, the gap — is comparable between plates however they were shot.
+Change it and *smallest colony 300* means something different.
+
+A **black margin** is then added with
 the row letters down the left and the column numbers across the top. The labels
 go up as soon as the grid is applied, so the wells can be named while you are
 still working on the plate — which is what the *force this well* fields at step

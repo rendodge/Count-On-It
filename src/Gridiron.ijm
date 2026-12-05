@@ -48,7 +48,6 @@
 
 //@@COILIB@@
 
-LONG_EDGE = 3000;   // px; images are scaled so their long edge is this
 BAND      = 200;    // px of black band under the receipt image
 MIN_BOX   = 50;     // px; a rectangle smaller than this is a slip of the mouse
 MIN_LINE  = 20;     // px; shorter than this is a slip, not a straightening line
@@ -89,6 +88,7 @@ maxMerged   = coiRecallNum("grid.maxmerged", 0.5);
 maxSingle   = coiRecallNum("grid.maxsingle", 0.15);
 maxCount    = coiRecallNum("grid.maxcount", 0);
 plateMM     = coiRecallNum("grid.platemm", 110);
+longEdge    = coiRecallNum("grid.longedge", 3000);
 
 Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addMessage("COUNT ON-IT   " + coiLogoTail(), 15, "#0F6E56");
@@ -174,6 +174,9 @@ if(advanced){
 		Dialog.addNumber("or estimated above this many colonies:", maxCount);
 
 		Dialog.addNumber("Grid width (mm, for the scale bar):", plateMM);
+		// Every pixel figure in the tool is relative to this, so changing it
+		// changes what "smallest colony 300" means.
+		Dialog.addNumber("Resize the cropped array to (px):", longEdge);
 	Dialog.show();
 
 	clumpPick   = Dialog.getChoice();
@@ -190,6 +193,7 @@ if(advanced){
 	maxSingle   = Dialog.getNumber();
 	maxCount    = Dialog.getNumber();
 	plateMM     = Dialog.getNumber();
+	longEdge    = Dialog.getNumber();
 }
 
 clumpMode = "typical";
@@ -216,6 +220,7 @@ coiPrefSet("grid.maxmerged", maxMerged);
 coiPrefSet("grid.maxsingle", maxSingle);
 coiPrefSet("grid.maxcount", maxCount);
 coiPrefSet("grid.platemm", plateMM);
+coiPrefSet("grid.longedge", longEdge);
 coiPrefSet("grid.bysize", sizeByEye);
 coiPrefSet("grid.manual", allowManual);
 
@@ -241,6 +246,7 @@ if(rows > 16) exit("Gridiron labels rows A to P, so at most 16 rows.\n" +
                    "You asked for " + rows + ".");
 if(cols > 26) exit("At most 26 columns.\nYou asked for " + cols + ".");
 if(plateMM <= 0) exit("Grid width must be greater than 0.");
+if(longEdge < 200) exit("Resize target must be at least 200 px.\nYou asked for " + longEdge + ".");
 
 cells = rows * cols;
 
@@ -336,7 +342,6 @@ for(n = 0; n < list.length; n++){
 
 		setBatchMode("hide");
 		open(srcDir + list[n]);
-		coiResizeLongEdge(LONG_EDGE);
 		setBatchMode("exit and display");
 		coiPlaceImage(IMAGE_WIDTH);
 
@@ -356,6 +361,17 @@ for(n = 0; n < list.length; n++){
 		run("Crop");
 		run("Select None");
 		seedX = box[0]; seedY = box[1]; seedW = box[2]; seedH = box[3];
+
+		// Resized HERE rather than when the file was opened, so the figure
+		// describes the ARRAY and not whatever margin the photograph happened
+		// to include. Everything in pixels downstream - the smallest colony,
+		// the blur, the Open, the gap - is then comparable between plates
+		// however they were shot.
+		//
+		// 0: do NOT turn a portrait result landscape. The operator has just
+		// straightened this image and a 12 x 8 array cropped portrait would
+		// come back with its rows and columns swapped.
+		coiResizeLongEdge(longEdge, 0);
 
 		// The crop leaves the array filling the frame; the margin then puts a
 		// labelled black border round it, so the grid origin is the margin

@@ -245,13 +245,13 @@ check("well H12", coiWellLabel(7, 11), "H12");
 
 // -- resize -------------------------------------------------------------------
 newImage("landscape", "8-bit black", 1000, 500, 1);
-coiResizeLongEdge(400);
+coiResizeLongEdge(400, 1);
 getDimensions(w, h, c, s, fr);
 check("landscape resized", "" + w + "x" + h, "400x200");
 close();
 
 newImage("portrait", "8-bit black", 500, 1000, 1);
-coiResizeLongEdge(400);
+coiResizeLongEdge(400, 1);
 getDimensions(w, h, c, s, fr);
 check("portrait rotated to landscape", "" + w + "x" + h, "400x200");
 close();
@@ -385,6 +385,34 @@ check("far cell rect width", r11[2], 25);
 // No gap, no border: the cells tile the frame exactly.
 tile = coiCellRect(1, 1, 2, 2, 0, 0, 0, 0, 100, 100);
 check("no insets tiles the frame", "" + tile[0] + "," + tile[2], "50,50");
+
+// -- resizing, and the orientation trap ----------------------------------------
+// The landscape flag turns a portrait image a quarter turn. Right for a freshly
+// opened photograph, WRONG once the operator has straightened one - a 12 x 8
+// array cropped portrait would come back with its rows and columns swapped.
+newImage("port", "8-bit black", 500, 1000, 1);
+got = coiResizeLongEdge(600, 1);
+check("landscape turns a portrait image", getWidth(), 600);
+check("and the short edge follows", getHeight(), 300);
+close();
+
+newImage("port2", "8-bit black", 500, 1000, 1);
+got = coiResizeLongEdge(600, 0);
+check("without the flag it stays portrait", getHeight(), 600);
+check("with the short edge scaled", getWidth(), 300);
+close();
+
+newImage("land", "8-bit black", 1000, 500, 1);
+got = coiResizeLongEdge(600, 0);
+check("a landscape image is unaffected by the flag", getWidth(), 600);
+check("the long edge is returned", got, 600);
+close();
+
+newImage("same", "8-bit black", 400, 200, 1);
+got = coiResizeLongEdge(0, 0);
+check("a zero target does nothing", getWidth(), 400);
+check("and says so", got, 0);
+close();
 
 // -- the gap as a fraction of the array ---------------------------------------
 // A plate photographed closer has the same gap as a PROPORTION and a quite

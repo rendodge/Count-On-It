@@ -877,18 +877,17 @@ function straightenPanel(label){
 }
 
 function gridPanel(label){
-	// Step 2. The preview cannot follow the drag - the macro is paused while
-	// the panel is up, which is the price of keeping the instructions on
-	// screen. So instead of asking the operator to request a redraw, the step
-	// GUARANTEES THEY HAVE SEEN WHAT THEY ARE ACCEPTING:
+	// Step 2, and the one step that does NOT use the control panel.
 	//
-	//   OK, and the box has moved  ->  redraw the preview, ask again
-	//   OK, and the box is the same ->  accept it
+	// A dialog pauses the macro at Dialog.show(), so while one is open nothing
+	// can redraw and the grid could only refresh on OK. Here the instructions
+	// go in a text board instead, which pauses nothing, and the loop keeps
+	// polling: the grid follows the box every time the mouse is released.
 	//
-	// One OK when the carried-over box is already right, two when it is
-	// adjusted, and never a grid accepted sight unseen. The earlier version
-	// had a "redraw" tick, which meant the obvious thing - adjust, press OK -
-	// accepted a grid drawn round the PREVIOUS rectangle.
+	// Drawn on the RELEASE edge - button was down last time round, up now - so
+	// the grid never appears under the cursor half way through a drag. A
+	// settle timer was tried for this years ago and is wrong: a pause mid-drag
+	// looks exactly like a finished one.
 	getDimensions(iw, ih, ich, isl, ifr);
 	if(seedW <= 0){
 		makeRectangle(0, 0, iw, ih);
@@ -899,57 +898,76 @@ function gridPanel(label){
 	}
 	setTool("rectangle");
 
-	// What the grid currently on screen was drawn round. Deliberately
-	// impossible to match a real selection, so the first pass always draws.
 	shownX = -1; shownY = -1; shownW = -1; shownH = -1;
+	wasDown = false;
+	tick    = 0;
+	status  = "GRIDIRON " + label + ": box the whole array, then SPACE";
+	size    = "";
 
 	while(true){
-		note = " ";
-		moved = true;
+		tick = tick + 1;
 
-		if(selectionType() == 0){
-			getSelectionBounds(bx, by, bw, bh);
-			moved = 1 - coiSameBox(bx, by, bw, bh, shownX, shownY, shownW, shownH);
-			if(moved == 1){
-				// Scaled to the box being drawn, since the crop has not
-				// happened yet and the array width is whatever is in it.
-				gap = coiGapPixels(gapFrac, bw);
-				Overlay.remove;
-				coiDrawGrid(rows, cols, gap, border, "cyan");
-				// NO well labels here. They live in the black margin, and the
-				// margin does not exist until after the crop - drawn at this
-				// stage they land on the photograph itself, sized from the
-				// box's offset in the full frame rather than from a margin,
-				// which on an uncropped plate means enormous.
-				shownX = bx; shownY = by; shownW = bw; shownH = bh;
-				note = "Preview redrawn. OK again to accept it.";
+		getCursorLoc(cx, cy, cz, modifiers);
+		isDown = (modifiers == 16) || (modifiers == 32) || (modifiers == 48);
+		settled = false;
+		if(!isDown){
+			if(wasDown)      settled = true;    // just let go of the mouse
+			if(shownW < 0)   settled = true;    // nothing drawn yet
+		}
+		wasDown = isDown;
+
+		if(settled){
+			if(selectionType() == 0){
+				getSelectionBounds(bx, by, bw, bh);
+				same = coiSameBox(bx, by, bw, bh, shownX, shownY, shownW, shownH);
+				if(same == 0){
+					// Scaled to the box being drawn: the crop has not happened
+					// yet, so the array width is whatever is inside it.
+					gap = coiGapPixels(gapFrac, bw);
+					Overlay.remove;
+					coiDrawGrid(rows, cols, gap, border, "cyan");
+					shownX = bx; shownY = by; shownW = bw; shownH = bh;
+					size = "   Box " + bw + " x " + bh + " px, gap " + gap + " px.";
+					if(bw < MIN_BOX || bh < MIN_BOX)
+						size = "   That box is too small.";
+					coiBoardShow("GRIDIRON", 2, 6, "Put the grid on the array",
+					    "   " + label + "\n \n" +
+					    "   TOOL   [ ]   rectangle  (already selected)\n \n" +
+					    "   Drag so the box covers the WHOLE array, edge\n" +
+					    "   wells included. The plate is cropped to it.\n \n" +
+					    "   The grid follows the box each time you let go\n" +
+					    "   of the mouse.\n \n" +
+					    "   SPACE accepts it.\n \n" + size);
+				}
+			} else {
+				coiBoardShow("GRIDIRON", 2, 6, "Put the grid on the array",
+				    "   " + label + "\n \n" +
+				    "   TOOL   [ ]   rectangle  (already selected)\n \n" +
+				    "   Drag a rectangle round the whole array.\n \n" +
+				    "   SPACE accepts it.");
 			}
-			if(bw < MIN_BOX || bh < MIN_BOX){
-				note = "That box is too small - draw one round the array.";
-				moved = true;
-			}
-		} else {
-			note = "Draw a rectangle round the array first.";
 		}
 
-		coiPanelOpen("GRIDIRON", 2, 6, "Put the grid on the array",
-		    label + "\n \n" +
-		    "TOOL   [ ]   rectangle  (already selected)\n \n" +
-		    "Drag so the box covers the WHOLE array, edge wells\n" +
-		    "included. The plate is cropped to this box.\n \n" +
-		    "OK redraws the preview after you move the box, and\n" +
-		    "accepts it when it has not moved.\n \n" + note);
-		Dialog.show();
-
-		// Accept only a box that is legal AND already previewed, so what is
-		// accepted is always what was last seen.
-		if(selectionType() == 0){
-			getSelectionBounds(bx, by, bw, bh);
-			seen = coiSameBox(bx, by, bw, bh, shownX, shownY, shownW, shownH);
-			if(seen == 1 && bw >= MIN_BOX && bh >= MIN_BOX) break;
+		// Tested OUTSIDE the selection guard, so clicking the selection away
+		// cannot trap the operator here with no way to continue.
+		if(isKeyDown("space")){
+			coiAwaitKeyRelease("space");
+			if(selectionType() == 0){
+				getSelectionBounds(bx, by, bw, bh);
+				if(bw >= MIN_BOX){
+					if(bh >= MIN_BOX) break;
+				}
+			}
+			showStatus("Draw a box round the whole array first");
 		}
+
+		// ImageJ overwrites the status bar with the cursor position on every
+		// mouse move, so it has to be re-asserted.
+		if(tick % 10 == 0) showStatus(status);
+		wait(20);
 	}
 
+	coiBoardClose();
 	getSelectionBounds(fx, fy, fw, fh);
 	Overlay.remove;
 	return newArray(fx, fy, fw, fh);

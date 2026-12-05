@@ -106,7 +106,7 @@ Threshold window and the ROI Manager all stay usable while it is up.
 
 ```
 1  straighten the plate           draw a line along a straight edge
-2  put the grid on the array      OK redraws the preview, OK again accepts
+2  put the grid on the array      grid follows the box; SPACE accepts
 3  define the smallest colony     OK keeps it; drag an oval to change
 4  set the threshold              carries to the next plate
 5  correct it by hand             remove outlines first, then add points
@@ -173,17 +173,15 @@ each step rather than updated — which is why every step pads its instructions
 to the same number of lines. A dialog's OK answers to Enter natively, which is
 what the older SPACE-key steps could never do.
 
-**The grid preview cannot follow your drag** — the macro is paused while the
-panel is up, which is the price of keeping the instructions on screen. So the
-step guarantees you have seen what you are accepting instead:
+**Step 2 is the one step without the control panel**, and deliberately. A
+dialog pauses the macro while it is open, so nothing can redraw and the grid
+could only refresh when you pressed OK. Instead the instructions go in a text
+board, which pauses nothing: the loop keeps polling and **the grid follows the
+box every time you release the mouse**. It commits on **SPACE** rather than
+Enter, which is the price of not having a dialog.
 
-```
-OK, and the box has moved    ->  redraw the preview, ask again
-OK, and the box is unchanged ->  accept it
-```
-
-One OK when the carried-over box is already right, two when you adjust it, and
-never a grid accepted sight unseen. The preview shows the grid only — the row
+The redraw happens on the mouse-release edge, so the grid never appears under
+the cursor half way through a drag. The preview shows the grid only — the row
 and column labels belong in the black margin, which does not exist until after
 the crop.
 

@@ -790,7 +790,54 @@ function coiPanelOpen(tool, stepNo, stepCount, stepName, instructions){
 }
 
 
-// Nothing polls the keyboard any more. Every step is a panel, and a dialog's
+// ------------------------------------------------------------- the board --
+// A non-blocking instructions box, for the one step that cannot use a dialog.
+//
+// A dialog pauses the macro at Dialog.show(), so nothing can redraw while it
+// is open - which is why the grid preview could only refresh on OK. A named
+// text window does not pause anything: the macro keeps polling, the grid
+// follows the box, and the instructions stay on screen beside it.
+//
+// The cost is that there is no OK button, so the step commits on SPACE rather
+// than Enter, and the window is plainer than a dialog.
+
+var COI_BOARD = "COUNT ON-IT";
+
+function coiBoardShow(tool, stepNo, stepCount, stepName, instructions){
+	if(!isOpen(COI_BOARD)){
+		// Positioned the same way the tool windows are, and for the same
+		// reason: ImageJ reads a window's stored location when it is created.
+		call("ij.Prefs.set", COI_BOARD + ".loc",
+		     "" + coiRightX() + "," + round(screenHeight * 0.04));
+		run("Text Window...", "name=[" + COI_BOARD + "] width=56 height=24");
+	}
+	if(!isOpen(COI_BOARD)) return 0;          // refused: carry on regardless
+	print("[" + COI_BOARD + "]", "\\Clear");
+	print("[" + COI_BOARD + "]", "   COUNT ON-IT     " + coiLogoTail());
+	print("[" + COI_BOARD + "]", "");
+	print("[" + COI_BOARD + "]", "   " + tool + "   -   step " + stepNo +
+	                             " of " + stepCount);
+	print("[" + COI_BOARD + "]", "   " + stepName);
+	print("[" + COI_BOARD + "]", "");
+	print("[" + COI_BOARD + "]", instructions);
+	return 1;
+}
+
+function coiBoardClose(){
+	coiCloseWindow(COI_BOARD);
+}
+
+
+// ---------------------------------------------- waiting for a key to lift --
+// The board's step commits on SPACE, and without this the same press is still
+// down when the next step starts and commits that one too.
+
+function coiAwaitKeyRelease(key){
+	while(isKeyDown(key)) wait(20);
+}
+
+
+// Every other step uses a dialog. Every step is a panel, and a dialog's
 // OK answers to Enter natively - which is what the polled loops could never
 // do, since IJ1's isKeyDown() accepts only alt/shift/space/control and raises
 // "Invalid key" for anything else. coiAwaitKeyRelease went with them.

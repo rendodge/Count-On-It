@@ -1010,6 +1010,12 @@ check("a large colony gets more", more, 1);
 check("but not without limit", coiSmoothScale(900000, 300, 16), 6);
 check("a degenerate range is a no-op", coiSmoothScale(50, 16, 16), 1);
 
+// No key is down in a headless run, so this returns at once. Called to PARSE
+// it: step 2 commits on SPACE and this is what stops the same press carrying
+// into the next step.
+coiAwaitKeyRelease("space");
+check("waiting for a key nobody pressed returns", 1, 1);
+
 // -- smoke calls --------------------------------------------------------------
 // Not assertions about behaviour so much as a guarantee that these bodies are
 // PARSED. IJ1 parses a function only when it is called, so an untested

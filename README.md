@@ -393,6 +393,11 @@ decides how to parse an expression from how it starts, and gives no useful error
 when it guesses wrong.
 
 ```ijm
+is = 3;   round = 4;   split = 5;      // IJ1 built-ins. Assigning to one
+                                       // shadows the function: `round` broke
+                                       // round(), `is` broke getDimensions
+                                       // with "Variable expected" at the
+                                       // CALLER's line
 Dialog.getNumber()                     // pops the next number in the order the
                                        // fields were ADDED, not where they sit
                                        // in the dialog. Insert a field in the

@@ -801,6 +801,37 @@ newImage("closeme", "8-bit black", 20, 20, 1);
 coiCloseWindow("closeme");
 check("closing an open window closes it", isOpen("closeme"), 0);
 
+// Placing the image. The arithmetic is coiFitBox, which is pure; coiPlaceImage
+// is the GUI half and is only CALLED here so its body is parsed - which is
+// exactly what was missing when `is` (an IJ1 built-in) was used for the slice
+// count and the function failed on a real plate with "Variable expected".
+//
+// A 2000x1000 image on a 1600x1000 screen at 0.6: 960 wide, so 480 high.
+box = coiFitBox(2000, 1000, 1600, 1000, 0.6);
+check("width is the fraction of the screen", box[0], 960);
+check("height keeps the aspect", box[1], 480);
+
+// A tall image hits the height clamp and the width comes back down with it.
+// Screen height 1000 leaves 880; a 1000x2000 image is then 440 wide.
+tall = coiFitBox(1000, 2000, 1600, 1000, 0.6);
+check("a tall image is clamped to the screen height", tall[1], 880);
+check("and narrows to keep its aspect", tall[0], 440);
+
+// Nothing sensible to compute: leave the window alone rather than resize it to
+// something negative. Headless reports a screen of 0, which is how this was
+// found - the first version returned a NEGATIVE width there.
+noScreen = coiFitBox(400, 200, 0, 0, 0.6);
+check("no screen means no placement", noScreen[0], 0);
+noImage = coiFitBox(0, 0, 1600, 1000, 0.6);
+check("no image means no placement", noImage[0], 0);
+noFrac = coiFitBox(400, 200, 1600, 1000, 0);
+check("a zero fraction means no placement", noFrac[0], 0);
+
+newImage("placeme", "8-bit black", 400, 200, 1);
+placed = coiPlaceImage(0.6);           // parses the body; no window headless
+check("placing is survivable with no window", isNaN(placed), 0);
+close();
+
 // -- smoke calls --------------------------------------------------------------
 // Not assertions about behaviour so much as a guarantee that these bodies are
 // PARSED. IJ1 parses a function only when it is called, so an untested

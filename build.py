@@ -393,6 +393,46 @@ def lint_dialog_order(text: str, label: str) -> list:
     return problems
 
 
+# IJ1 built-ins that read like ordinary variable names and have actually been
+# typed as one here. Assigning to any of these shadows the function: `round`
+# broke round(), `is` broke getDimensions with "Variable expected" reported at
+# the CALLER. Deliberately short - a long list would start flagging innocent
+# names and get ignored.
+RESERVED = {
+    "is", "round", "floor", "abs", "log", "exp", "random", "split", "replace",
+    "matches", "pow", "toString", "d2s", "parseInt", "parseFloat", "lengthOf",
+    "indexOf", "lastIndexOf", "substring", "startsWith", "endsWith", "sqrt",
+    "minOf", "maxOf", "getTitle", "getValue", "getWidth", "getHeight",
+    "selectionType", "selectionName", "bitDepth", "nResults", "nImages",
+    "nSlices", "screenWidth", "screenHeight", "isOpen", "isActive", "isNaN",
+    "isKeyDown", "fromCharCode", "toLowerCase", "toUpperCase", "roiManager",
+    "call", "eval", "wait", "print", "close", "open", "run", "exit",
+    "PI", "NaN", "true", "false",
+}
+
+
+def lint_reserved_names(text: str, label: str) -> list:
+    """A built-in's name used as a variable, which silently shadows it.
+
+    `round = coiIndicator(...)` then breaks every later round(); `is` as the
+    slice count from getDimensions fails with "Variable expected" at the
+    CALLER, naming a line that looks fine. Both reached a real plate.
+    """
+    problems = []
+    for lineno, raw in enumerate(strip_comments_block(text).split("\n"), 1):
+        names = set(ASSIGNMENT.findall(raw))
+        for params in OUT_PARAMS.findall(raw):
+            names.update(p.strip() for p in params.split(",") if p.strip().isidentifier())
+        for params in FUNC_PARAMS.findall(raw):
+            names.update(p.strip() for p in params.split(",") if p.strip())
+        for name in sorted(names & RESERVED):
+            problems.append(
+                f"{label}:{lineno}: '{name}' is an IJ1 built-in, and assigning to it "
+                f"shadows the function. Rename the variable."
+            )
+    return problems
+
+
 def lint(text: str, label: str) -> list:
     """Find bare variable names used as values in run() option strings."""
     variables = collect_variables(text)
@@ -468,6 +508,7 @@ def main():
         problems += lint_compound_assign(text, tool.stem)
         problems += lint_return_call(text, tool.stem)
         problems += lint_dialog_order(text, tool.stem)
+        problems += lint_reserved_names(text, tool.stem)
         depth = brace_depth(text)
         if depth != 0:
             problems.append(f"{tool.stem}: braces do not balance (depth {depth:+d})")

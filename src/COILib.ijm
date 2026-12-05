@@ -548,22 +548,42 @@ function coiRightX(){
 	return round(screenWidth * 0.62);
 }
 
-function coiPlaceImage(fraction){
-	// The active image, top left, at this fraction of the screen width, with
-	// its aspect kept and clamped to the screen height.
-	getDimensions(iw, ih, ic, is, ifr);
-	if(iw <= 0) return 0;
-	if(ih <= 0) return 0;
-	w = round(screenWidth * fraction);
+function coiFitBox(iw, ih, screenW, screenH, fraction){
+	// The window size for an image of iw x ih: `fraction` of the screen width,
+	// aspect kept, clamped so it still fits the screen height. Returns
+	// (width, height), or (0, 0) when there is nothing sensible to compute.
+	//
+	// Split out of coiPlaceImage so the arithmetic can be TESTED. The GUI half
+	// cannot be - there is no window to move headless - and keeping them
+	// together meant neither was.
+	if(iw <= 0) return newArray(0, 0);
+	if(ih <= 0) return newArray(0, 0);
+	// Headless reports a screen of 0, and a 1980s display is not worth
+	// supporting: either way, better to leave the window alone than to resize
+	// it to something negative.
+	if(screenW < 200) return newArray(0, 0);
+	if(screenH < 200) return newArray(0, 0);
+
+	w = round(screenW * fraction);
 	h = round(w * ih / iw);
-	maxH = screenHeight - 120;              // menu bar, title bar, dock
+	maxH = screenH - 120;               // menu bar, title bar, dock
 	if(h > maxH){
 		h = maxH;
 		w = round(h * iw / ih);
 	}
-	setLocation(0, 0, w, h);
+	if(w < 1) return newArray(0, 0);
+	if(h < 1) return newArray(0, 0);
+	return newArray(w, h);
+}
+
+function coiPlaceImage(fraction){
+	// The active image, top left, at this fraction of the screen width.
+	getDimensions(iw, ih, ich, isl, ifr);
+	box = coiFitBox(iw, ih, screenWidth, screenHeight, fraction);
+	if(box[0] < 1) return 0;            // nothing sensible to do
+	setLocation(0, 0, box[0], box[1]);
 	run("Scale to Fit");
-	return w;
+	return box[0];
 }
 
 function coiDockRight(prefKey, yFraction){

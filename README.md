@@ -121,12 +121,20 @@ nothing, so OK alone skips it. Step 2's rectangle then does the cropping.
 
 The plate sits top left at 70% of the screen width, centred vertically.
 
-The image is cropped to the rectangle and **then resized** so its long edge is
-3000 px — an advanced setting. Resizing after the crop rather than on opening
-means that figure describes the *array*, not whatever margin the photograph
-happened to include, so every pixel setting downstream — smallest colony, blur,
-Open iterations, the gap — is comparable between plates however they were shot.
-Change it and *smallest colony 300* means something different.
+The image is cropped to the rectangle. It is then downscaled **only if** its
+long edge exceeds a ceiling — an advanced setting, 6000 px by default, so it
+normally never fires.
+
+A ceiling rather than a target, because resampling costs exactly the detail
+that is hardest to spare: halving the long edge halves every colony diameter
+and softens every edge before the threshold sees it, which hurts small colonies
+surviving the mask and the watershed splitting colonies that touch. Enlarging a
+smaller image is worse than useless — no new detail, more pixels to grind
+through, and the debris grows with everything else.
+
+The reason to normalise — carrying pixel settings between plates — is handled
+instead by measuring the colony on each plate and deriving the gap, the blur
+and the Open iterations from it.
 
 A **black margin** is then added with
 the row letters down the left and the column numbers across the top. The labels

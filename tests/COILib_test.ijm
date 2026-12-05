@@ -414,6 +414,28 @@ check("a zero target does nothing", getWidth(), 400);
 check("and says so", got, 0);
 close();
 
+// -- the cap: downscale only, never enlarge ------------------------------------
+// Resampling costs information - halving the long edge halves every colony
+// diameter - so the figure is a ceiling on work, not a size to normalise to.
+newImage("big", "8-bit black", 6000, 3000, 1);
+capped = coiCapLongEdge(4000, 0);
+check("an oversized image comes down", getWidth(), 4000);
+check("and reports its new long edge", capped, 4000);
+close();
+
+newImage("small", "8-bit black", 1500, 1000, 1);
+left = coiCapLongEdge(4000, 0);
+check("a smaller image is NOT enlarged", getWidth(), 1500);
+check("and keeps its height", getHeight(), 1000);
+check("reporting the edge it already had", left, 1500);
+close();
+
+newImage("exact", "8-bit black", 4000, 2000, 1);
+same = coiCapLongEdge(4000, 0);
+check("one exactly at the cap is untouched", getWidth(), 4000);
+check("and reports it", same, 4000);
+close();
+
 // -- the gap as a fraction of the array ---------------------------------------
 // A plate photographed closer has the same gap as a PROPORTION and a quite
 // different one in pixels, so a fixed figure was right only for the plate it
@@ -958,7 +980,7 @@ big = coiSmoothScale(1200, 300, 16);
 more = 0;
 if(big > 1) more = 1;
 check("a large colony gets more", more, 1);
-check("but not without limit", coiSmoothScale(900000, 300, 16), 2);
+check("but not without limit", coiSmoothScale(900000, 300, 16), 6);
 check("a degenerate range is a no-op", coiSmoothScale(50, 16, 16), 1);
 
 // -- smoke calls --------------------------------------------------------------

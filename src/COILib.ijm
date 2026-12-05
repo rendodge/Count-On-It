@@ -348,6 +348,26 @@ function coiCsvAppend(path, row){
 
 // ------------------------------------------------------------- image prep --
 
+function coiCapLongEdge(target, landscape){
+	// Downscale ONLY if the image is bigger than the cap; never enlarge.
+	//
+	// Resampling costs information: halving the long edge halves every colony
+	// diameter and softens every edge before the threshold sees it, which hurts
+	// exactly the two things that are hardest here - small colonies surviving
+	// the mask, and the watershed splitting colonies that touch. Enlarging is
+	// worse than useless: no new detail, more pixels to grind through, and the
+	// debris grows with everything else.
+	//
+	// So the figure is a ceiling on work, not a target to normalise to. What
+	// made normalising attractive - carrying pixel settings between plates -
+	// is handled instead by measuring the colony on each plate and expressing
+	// the gap, blur and Open relative to it.
+	getDimensions(w, h, ch, sl, fr);
+	if(maxOf(w, h) <= target) return maxOf(w, h);
+	out = coiResizeLongEdge(target, landscape);
+	return out;
+}
+
 function coiResizeLongEdge(target, landscape){
 	// Scale so the long edge is `target` px, keeping aspect. v2 passed
 	// "height=hh" with hh as a bare name, so this never ran at all.
@@ -771,8 +791,10 @@ function coiSmoothScale(minColonyArea, refArea, floorArea){
 	if(f < 0) f = 0;
 	// Allowed above 1 for genuinely large colonies, where more smoothing is
 	// harmless and helps the watershed, but capped so one absurd setting
-	// cannot erode a plate away.
-	if(f > 2) f = 2;
+	// cannot erode a plate away. The ceiling is 6 rather than 2 because images
+	// are no longer normalised to 3000 px: on a full-resolution plate a colony
+	// can be several times a 300 px one and still want smoothing in proportion.
+	if(f > 6) f = 6;
 	return f;
 }
 

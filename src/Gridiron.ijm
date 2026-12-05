@@ -397,8 +397,11 @@ for(n = 0; n < list.length; n++){
 		cellBiggest  = newArray(cells);
 		cellMerged   = newArray(cells);
 		cellShare    = newArray(cells);
+		cellOverride = newArray(cells);
 		cellNA       = newArray(cells);
 		nOutside = 0;
+		nForced  = 0;
+		badLabels = 0;
 		total = 0;
 		if(nResults == 0){
 			notes = "no particles found";
@@ -536,7 +539,15 @@ for(n = 0; n < list.length; n++){
 			    "ADD      with the multi-point tool, click each\n" +
 			    "         colony that was missed\n \n" +
 			    "The wells are judged again when you press OK.");
+			// Overriding the verdict itself. Deleting outlines can turn an
+			// N/A back into a count, but there was no way to go the other way
+			// - to say "whatever the rules make of this well, I cannot count
+			// it". Named the way the receipt and the results file name wells.
+			Dialog.addString("Force to N/A (e.g. B9 C3):", "", 18);
+			Dialog.addString("Force to count:", "", 18);
 			Dialog.show();
+			forceNA    = Dialog.getString();
+			forceCount = Dialog.getString();
 
 			// Points left on the image become colonies, drawn at the size the
 			// counter believes a colony to be so the receipt reads sensibly.
@@ -605,6 +616,26 @@ for(n = 0; n < list.length; n++){
 			if(maxCount > 0){
 				for(c = 0; c < cells; c++) if(cellCounts[c] > maxCount) cellNA[c] = 1;
 			}
+
+			// Last, so the operator's word beats every rule. Recorded in
+			// `override` rather than folded in silently: a well a human
+			// overruled is a different kind of result from one the rules
+			// decided, and whoever reads the file should be able to tell.
+			badLabels = 0;
+			naList = coiWellList(forceNA, cols, rows);
+			badLabels = badLabels + COI_WELLS_BAD;
+			for(a = 0; a < naList.length; a++){
+				cellNA[naList[a]] = 1;
+				cellOverride[naList[a]] = 1;
+			}
+			okList = coiWellList(forceCount, cols, rows);
+			badLabels = badLabels + COI_WELLS_BAD;
+			for(a = 0; a < okList.length; a++){
+				cellNA[okList[a]] = 0;
+				cellOverride[okList[a]] = 2;
+			}
+			nForced = naList.length + okList.length;
+
 			nRefused = coiSum(cellNA);
 
 			total       = countableTotal(cellCounts, cellNA);
@@ -647,7 +678,7 @@ for(n = 0; n < list.length; n++){
 		    "Scale: " + COI_SCALE_N + " round colony(s), median area " +
 		    d2s(COI_SCALE_MEAN, 0) + ".\n" +
 		    nRefused + " well(s) N/A; " + nOutside + " particle(s) outside a well.\n" +
-		    thinnest);
+		    forcedLine(nForced, badLabels) + thinnest);
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
 		Dialog.show();
@@ -661,7 +692,7 @@ for(n = 0; n < list.length; n++){
 
 		saveAs("Jpeg", outDir + File.nameWithoutExtension + suffix);
 		writeWellRows(list[n], cellCounts, autoCounts, cellParts, cellScale,
-		              cellBiggest, cellMerged, cellShare, cellNA);
+		              cellBiggest, cellMerged, cellShare, cellOverride, cellNA);
 		wideNames = Array.concat(wideNames, list[n]);
 		for(c = 0; c < cells; c++)
 			wideCells[c] = wideCells[c] + "," + wellValue(cellCounts[c], cellNA[c]);
@@ -868,6 +899,16 @@ function drawCellCounts(counts, refused, w, h){
 	Overlay.show();
 }
 
+function forcedLine(forced, bad){
+	// A mistyped well label must never pass unnoticed: the operator would
+	// believe a well had been overridden when nothing happened.
+	if(bad > 0)
+		return "" + forced + " well(s) forced by hand. " + bad +
+		       " LABEL(S) NOT RECOGNISED.\n";
+	if(forced > 0) return "" + forced + " well(s) forced by hand.\n";
+	return "";
+}
+
 function thinnestWell(scaleCounts, counts, refused){
 	// The well whose estimate rests on the fewest round colonies, among those
 	// that reported any colonies at all. A clump estimate inherits whatever the
@@ -890,6 +931,14 @@ function thinnestWell(scaleCounts, counts, refused){
 
 // ---------------------------------------------------------------- results --
 
+function overrideWord(code){
+	// Plain words rather than a number, since this column exists to be read by
+	// a person deciding whether to trust a well.
+	if(code == 1) return "forced-na";
+	if(code == 2) return "forced-count";
+	return "";
+}
+
 function gridHeader(){
 	// Beside writeWellRows on purpose, and below the splice marker, so the test
 	// suite checks the SHIPPED header against the shipped row. A column added
@@ -900,7 +949,7 @@ function gridHeader(){
 	// `well_coverage` and `particles` are the two figures the refusal is
 	// decided from, so the thresholds can be set from a finished run.
 	return "timestamp,tool,version,image,well,row,col,colonies,countable," +
-	       "auto_colonies,particles,merged_blobs,largest_footprint_share," +
+	       "auto_colonies,particles,merged_blobs,largest_footprint_share,override," +
 	       "well_scale_colonies,largest_clump," +
 	       "particles_outside_wells,grid_rows,grid_cols,threshold_low,threshold_high," +
 	       "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ," +
@@ -910,7 +959,7 @@ function gridHeader(){
 }
 
 function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
-                       mergedBlobs, shares, refused){
+                       mergedBlobs, shares, overrides, refused){
 	// One row per well, appended as each plate is accepted so an interrupted
 	// batch still leaves its finished plates on disk.
 	settings = "," + nOutside + "," + rows + "," + cols + "," + lowCut + "," + highCut + "," +
@@ -931,7 +980,7 @@ function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
 			      (j + 1) + "," + (i + 1) + "," +
 			      wellValue(counts[c], refused[c]) + "," + (1 - refused[c]) + "," +
 			      autos[c] + "," + parts[c] + "," + mergedBlobs[c] + "," +
-			      d2s(shares[c], 3) + "," +
+			      d2s(shares[c], 3) + "," + overrideWord(overrides[c]) + "," +
 			      scaleCounts[c] + "," + biggest[c] + settings;
 			coiCsvAppend(csv, row);
 		}

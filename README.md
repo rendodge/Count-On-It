@@ -57,6 +57,17 @@ Continue, Redo, or Save and exit.
 Once the circle is set the image is cropped to 1.1× it, so the bench and the
 plate holder are gone before anything is measured.
 
+**Overruling a verdict.** Step 4 has two fields, *Force to N/A* and *Force to
+count*. Type well labels the way the receipt names them — `B9 C3`, commas or
+spaces, case doesn't matter. These are applied after everything else, so your
+word is final, and the results file records which wells you overruled in its
+`override` column rather than folding them in silently: a well a person
+overruled is a different kind of result from one the rules decided.
+
+A label that isn't a well on this grid is dropped **and reported** on the next
+screen. A typo that silently does nothing would be worse than no feature at
+all — you would believe a well had been overridden when it had not.
+
 **Correcting a plate by hand.** To remove an outline, click it (or its row in
 the ROI Manager) and press Delete there. To add a colony the tool missed, mark
 it with the **multi-point tool**. Added colonies are drawn in green. The total
@@ -104,7 +115,7 @@ Threshold window and the ROI Manager all stay usable while it is up.
 1  put the grid on the array      tick "redraw" to move the preview
 2  define the smallest colony     OK keeps it; drag an oval to change
 3  set the threshold              carries to the next plate
-4  correct it by hand             optional
+4  correct it by hand             edit outlines, or force a well's verdict
 5  check it, then choose          continue / redo / save and exit
 ```
 

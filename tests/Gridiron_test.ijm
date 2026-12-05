@@ -46,6 +46,19 @@ plateMM = 110; notes = "a note, with a comma";
 minSize = 300; mergedAbove = 6; maxMerged = 0.5;
 maxSingle = 0.15; maxCount = 0; nOutside = 4;
 
+// -- overriding the verdict by hand --------------------------------------------
+// The rules decide, then the operator overrules, and the file says which.
+check("a forced N/A is named", overrideWord(1), "forced-na");
+check("a forced count is named", overrideWord(2), "forced-count");
+check("an untouched well is blank", overrideWord(0), "");
+
+// A mistyped well label must never pass unnoticed - the operator would believe
+// a well had been overridden when nothing happened.
+check("nothing forced says nothing", forcedLine(0, 0), "");
+check("forced wells are reported", has(forcedLine(3, 0), "3 well(s) forced"), 1);
+check("a bad label is shouted about", has(forcedLine(1, 2), "NOT RECOGNISED"), 1);
+check("even when nothing was forced", has(forcedLine(0, 1), "NOT RECOGNISED"), 1);
+
 // -- what a well is worth ------------------------------------------------------
 // One definition, so the receipt, the long file and the matrix cannot disagree
 // about a refused well.
@@ -101,7 +114,7 @@ writeWellRows("plate-one.jpg", counts, counts, newArray(1,2,3,4,5,6),
               scaleCounts, newArray(1,1,1,1,1,1),
               newArray(0, 0, 2, 0, 0, 0),
               newArray(0.04, 0.05, 0.82, 0.03, 0.02, 0.06),
-              newArray(0,0,1,0,0,0));
+              newArray(0, 0, 1, 2, 0, 0), newArray(0,0,1,0,0,0));
 lines = split(File.openAsString(csv), "\n");
 check("a row per well plus the header", lines.length, 7);
 // Assigned first: IJ1 will not index the result of a call in place
@@ -114,13 +127,17 @@ check("refused well is not countable", third[8], "0");
 check("refused well keeps its would-be count", third[9], "2");
 check("merged blobs reach the row", third[11], "2");
 check("the measured footprint share reaches the row", third[12], "0.820");
-check("particles outside wells reaches the row", third[15], "4");
+check("an overridden well says so", third[13], "forced-na");
+fourth = split(lines[4], ",");
+check("the other direction too", fourth[13], "forced-count");
+check("particles outside wells reaches the row", third[16], "4");
 
 head = split(lines[0], ",");
 first = split(lines[1], ",");
 check("row has as many fields as the header", first.length, head.length);
 check("a countable well is a number", first[7], "3");
 check("a countable well says so", first[8], "1");
+check("an untouched well leaves override blank", first[13], "");
 check("image in the row", first[3], "plate-one.jpg");
 check("well label in the row", first[4], "A1");
 check("row index is 1-based", first[5], "1");
@@ -140,7 +157,7 @@ notes = "a note, with a comma";
 coiCsvStart(csv, "header");
 writeWellRows("plate, one.jpg", counts, counts, newArray(1,2,3,4,5,6),
               scaleCounts, newArray(1,1,1,1,1,1), newArray(6), newArray(6),
-              newArray(6));
+              newArray(6), newArray(6));
 raw = split(File.openAsString(csv), "\n");
 check("comma in the filename is quoted", has(raw[1], "\"plate, one.jpg\""), 1);
 check("comma in the note is quoted", has(raw[1], "\"a note, with a comma\""), 1);

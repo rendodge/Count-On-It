@@ -190,6 +190,36 @@ check("csv rows", lines.length, 3);
 check("csv header", lines[0], "one,two");
 
 // -- wells --------------------------------------------------------------------
+// Naming a well back to the tool, the way the receipt and the results file
+// name it. The inverse of coiWellLabel.
+check("B9 on an 8x12 grid", coiWellIndex("B9", 12, 8), 20);
+check("A1 is the first well", coiWellIndex("A1", 12, 8), 0);
+check("H12 is the last", coiWellIndex("H12", 12, 8), 95);
+check("lower case is fine", coiWellIndex("b9", 12, 8), 20);
+check("spaces are fine", coiWellIndex("  B9 ", 12, 8), 20);
+check("a column off the grid is rejected", coiWellIndex("B13", 12, 8), -1);
+check("a row off the grid is rejected", coiWellIndex("J1", 12, 8), -1);
+check("column zero is rejected", coiWellIndex("B0", 12, 8), -1);
+check("a bare letter is rejected", coiWellIndex("B", 12, 8), -1);
+check("nonsense is rejected", coiWellIndex("hello", 12, 8), -1);
+check("empty is rejected", coiWellIndex("", 12, 8), -1);
+// Round trip, so the two cannot drift apart.
+check("label then index round trips", coiWellIndex(coiWellLabel(3, 7), 12, 8), 3 * 12 + 7);
+
+// A list, however it is typed.
+mixed = coiWellList("B9, C3 d11;A1", 12, 8);
+check("a list is parsed however it is typed", mixed.length, 4);
+check("and in order given", mixed[0], 20);
+check("nothing unreadable in a good list", COI_WELLS_BAD, 0);
+// A typo must be COUNTED, not silently dropped: an operator who mistypes a
+// well would otherwise believe it had been overridden when it had not.
+bad = coiWellList("B9 Z9 B99", 12, 8);
+check("a typo is dropped", bad.length, 1);
+check("and counted", COI_WELLS_BAD, 2);
+empty = coiWellList("   ", 12, 8);
+check("an empty list is empty", empty.length, 0);
+check("and reports no typos", COI_WELLS_BAD, 0);
+
 check("well A1", coiWellLabel(0, 0),  "A1");
 check("well B7", coiWellLabel(1, 6),  "B7");
 check("well H12", coiWellLabel(7, 11), "H12");

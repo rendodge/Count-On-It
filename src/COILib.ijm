@@ -473,6 +473,45 @@ function coiAssignCells(xs, ys, cols, rows, gap, border, ox, oy, w, h){
 	return out;
 }
 
+function coiWellIndex(label, cols, rows){
+	// "B9" -> the well's index, or -1 if it is not a well on this grid. The
+	// inverse of coiWellLabel, so the operator can name wells the way the
+	// receipt and the results file name them.
+	s = toUpperCase(String.trim(label));
+	if(lengthOf(s) < 2) return -1;
+	letters = "ABCDEFGHIJKLMNOP";
+	r = indexOf(letters, substring(s, 0, 1));
+	if(r < 0) return -1;
+	if(r >= rows) return -1;
+	c = parseInt(substring(s, 1, lengthOf(s)));
+	if(isNaN(c)) return -1;
+	if(c < 1) return -1;
+	if(c > cols) return -1;
+	return r * cols + (c - 1);
+}
+
+var COI_WELLS_BAD = 0;        // labels the last coiWellList could not read
+
+function coiWellList(text, cols, rows){
+	// "B9, C3 d11" -> their indices. Separators are spaces, commas and
+	// semicolons, so none of the obvious ways of typing a list is wrong.
+	//
+	// Anything unreadable is dropped AND counted in COI_WELLS_BAD, because a
+	// typo that silently does nothing is worse than no feature at all - the
+	// operator would believe a well had been overridden when it had not.
+	COI_WELLS_BAD = 0;
+	out = newArray(0);
+	if(String.trim(text) == "") return out;
+	parts = split(text, " ,;");
+	for(i = 0; i < parts.length; i++){
+		if(String.trim(parts[i]) == "") continue;
+		at = coiWellIndex(parts[i], cols, rows);
+		if(at >= 0) out = Array.concat(out, at);
+		else        COI_WELLS_BAD = COI_WELLS_BAD + 1;
+	}
+	return out;
+}
+
 function coiWellLabel(row, col){
 	// 0-based row/col -> A1, B7, ...
 	letters = "ABCDEFGHIJKLMNOP";

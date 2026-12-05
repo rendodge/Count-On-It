@@ -106,7 +106,7 @@ Threshold window and the ROI Manager all stay usable while it is up.
 
 ```
 1  straighten the plate           draw a line along a straight edge
-2  put the grid on the array      tick "redraw" to move the preview
+2  put the grid on the array      OK redraws the preview, OK again accepts
 3  define the smallest colony     OK keeps it; drag an oval to change
 4  set the threshold              carries to the next plate
 5  correct it by hand             remove outlines first, then add points
@@ -145,6 +145,18 @@ IJ1 cannot change a dialog once it is on screen, so the panel is re-created at
 each step rather than updated — which is why every step pads its instructions
 to the same number of lines. A dialog's OK answers to Enter natively, which is
 what the older SPACE-key steps could never do.
+
+**The grid preview cannot follow your drag** — the macro is paused while the
+panel is up, which is the price of keeping the instructions on screen. So the
+step guarantees you have seen what you are accepting instead:
+
+```
+OK, and the box has moved    ->  redraw the preview, ask again
+OK, and the box is unchanged ->  accept it
+```
+
+One OK when the carried-over box is already right, two when you adjust it, and
+never a grid accepted sight unseen.
 
 The rectangle defaults to the **whole image**, since Croptactular has already
 straightened and cropped each plate — SPACE alone accepts it. A box you adjust

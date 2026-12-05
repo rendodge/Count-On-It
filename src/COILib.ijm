@@ -436,6 +436,17 @@ function coiDrawGrid(rows, cols, gap, border, colour){
 	return newArray(ox, oy, ow, oh);
 }
 
+function coiSameBox(ax, ay, aw, ah, bx, by, bw, bh){
+	// Are two rectangles the same? Used to tell whether the grid preview on
+	// screen was drawn round the selection as it stands now - a step cannot
+	// accept a grid the operator has not actually seen.
+	//
+	// Written with && rather than nested ifs: IJ1 does not short-circuit, but
+	// these are plain numeric comparisons with nothing to guard against.
+	if(ax == bx && ay == by && aw == bw && ah == bh) return 1;
+	return 0;
+}
+
 function coiAssignCells(xs, ys, cols, rows, gap, border, ox, oy, w, h){
 	// Which well each particle belongs to, or -1 for none.
 	//

@@ -386,6 +386,18 @@ check("far cell rect width", r11[2], 25);
 tile = coiCellRect(1, 1, 2, 2, 0, 0, 0, 0, 100, 100);
 check("no insets tiles the frame", "" + tile[0] + "," + tile[2], "50,50");
 
+// -- has this box already been previewed? -------------------------------------
+// The grid preview cannot follow the drag, because the macro is paused while
+// the panel is up. So instead the step refuses to ACCEPT a box it has not
+// drawn the grid round - this is the comparison that decides.
+check("the same box", coiSameBox(10, 20, 30, 40, 10, 20, 30, 40), 1);
+check("moved", coiSameBox(11, 20, 30, 40, 10, 20, 30, 40), 0);
+check("resized", coiSameBox(10, 20, 31, 40, 10, 20, 30, 40), 0);
+check("taller", coiSameBox(10, 20, 30, 41, 10, 20, 30, 40), 0);
+// The sentinel the step starts from must never match a real selection, or the
+// first box would be accepted without ever being drawn.
+check("nothing has been shown yet", coiSameBox(0, 0, 100, 100, -1, -1, -1, -1), 0);
+
 // -- which well a particle is in -----------------------------------------------
 // The rule the plate image forced: growth in a gap, in the border, or off the
 // grid belongs to NO well. Clamping it to the nearest one credited border

@@ -841,13 +841,18 @@ function straightenPanel(label){
 }
 
 function gridPanel(label){
-	// Step 1. The grid is previewed inside the rectangle; adjust it with the
-	// panel still on screen, and tick "redraw" to see the preview move.
+	// Step 2. The preview cannot follow the drag - the macro is paused while
+	// the panel is up, which is the price of keeping the instructions on
+	// screen. So instead of asking the operator to request a redraw, the step
+	// GUARANTEES THEY HAVE SEEN WHAT THEY ARE ACCEPTING:
 	//
-	// The preview cannot follow the drag live, because the macro is paused
-	// while the panel is up - that is the trade for having the instructions
-	// stay on screen. The redraw tick is the explicit version of what the old
-	// mouse-release polling did implicitly.
+	//   OK, and the box has moved  ->  redraw the preview, ask again
+	//   OK, and the box is the same ->  accept it
+	//
+	// One OK when the carried-over box is already right, two when it is
+	// adjusted, and never a grid accepted sight unseen. The earlier version
+	// had a "redraw" tick, which meant the obvious thing - adjust, press OK -
+	// accepted a grid drawn round the PREVIOUS rectangle.
 	getDimensions(iw, ih, ich, isl, ifr);
 	if(seedW <= 0){
 		makeRectangle(0, 0, iw, ih);
@@ -858,31 +863,47 @@ function gridPanel(label){
 	}
 	setTool("rectangle");
 
-	again = true;
-	while(again){
-		if(selectionType() == 0){
-			Overlay.remove;
-			coiDrawGrid(rows, cols, gap, border, "cyan");
-		}
+	// What the grid currently on screen was drawn round. Deliberately
+	// impossible to match a real selection, so the first pass always draws.
+	shownX = -1; shownY = -1; shownW = -1; shownH = -1;
+
+	while(true){
 		note = " ";
-		if(selectionType() != 0) note = "Draw a rectangle round the array first.";
+		moved = true;
+
+		if(selectionType() == 0){
+			getSelectionBounds(bx, by, bw, bh);
+			moved = 1 - coiSameBox(bx, by, bw, bh, shownX, shownY, shownW, shownH);
+			if(moved == 1){
+				Overlay.remove;
+				coiDrawGrid(rows, cols, gap, border, "cyan");
+				coiDrawWellLabels(rows, cols, bx, by, bw, bh);
+				shownX = bx; shownY = by; shownW = bw; shownH = bh;
+				note = "Preview redrawn. OK again to accept it.";
+			}
+			if(bw < MIN_BOX || bh < MIN_BOX){
+				note = "That box is too small - draw one round the array.";
+				moved = true;
+			}
+		} else {
+			note = "Draw a rectangle round the array first.";
+		}
 
 		coiPanelOpen("GRIDIRON", 2, 6, "Put the grid on the array",
 		    label + "\n \n" +
 		    "TOOL   [ ]   rectangle  (already selected)\n \n" +
 		    "Drag so the box covers the WHOLE array, edge wells\n" +
-		    "included. The wells preview inside it, and the plate\n" +
-		    "is cropped to this box.\n \n" +
-		    "Tick below to watch the preview move as you adjust.\n" + note);
-		Dialog.addCheckbox("Redraw the preview and keep adjusting", false);
+		    "included. The plate is cropped to this box.\n \n" +
+		    "OK redraws the preview after you move the box, and\n" +
+		    "accepts it when it has not moved.\n \n" + note);
 		Dialog.show();
-		again = Dialog.getCheckbox();
 
-		if(selectionType() != 0){
-			again = true;                       // nothing to accept yet
-		} else {
+		// Accept only a box that is legal AND already previewed, so what is
+		// accepted is always what was last seen.
+		if(selectionType() == 0){
 			getSelectionBounds(bx, by, bw, bh);
-			if(bw < MIN_BOX || bh < MIN_BOX) again = true;
+			seen = coiSameBox(bx, by, bw, bh, shownX, shownY, shownW, shownH);
+			if(seen == 1 && bw >= MIN_BOX && bh >= MIN_BOX) break;
 		}
 	}
 

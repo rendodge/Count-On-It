@@ -406,21 +406,28 @@ for(n = 0; n < list.length; n++){
 		coiPlaceImage(IMAGE_WIDTH);
 		coiDrawWellLabels(rows, cols, gridX, gridY, gridW, gridH);
 
-		// A clean copy to compose the receipt against. Parked exactly behind
-		// the working image rather than left wherever ImageJ put it, which was
-		// across the middle of the screen.
-		run("Duplicate...", "title=Overlay_" + title);
-		overlayTitle = getTitle();
-		coiPlaceImage(IMAGE_WIDTH);
-		selectWindow(title);
+		// The photograph stays untouched and becomes the receipt; a copy is
+		// destroyed to find the particles.
+		//
+		// A copy is unavoidable either way, because Convert to Mask replaces
+		// the pixels and a receipt of black-and-white blobs is no use. What
+		// changed is WHICH one survives. The old arrangement segmented the
+		// original and kept a copy of the photograph, then pasted that
+		// photograph back over the mask twice to build the receipt - so the
+		// saved image was a mask with a picture laid on it, and coiDrawGrid
+		// had to be careful never to clear the overlay that picture lived in.
+		plateTitle = title;
+		run("Duplicate...", "title=COI-work");
+		workTitle = getTitle();
 
 		// --- 3b. channel ------------------------------------------------------
-		title = coiPickChannel(title, channel);
-		selectWindow(title);
+		// On the copy, so the receipt keeps its colour.
+		workTitle = coiPickChannel(workTitle, channel);
+		selectWindow(workTitle);
 		coiPlaceImage(IMAGE_WIDTH);
 
 		// --- 4. threshold ----------------------------------------------------
-		selectWindow(title);
+		selectWindow(workTitle);
 		run("Remove Overlay");
 		if(lowCut < 0) setAutoThreshold("Default dark");
 		else           setThreshold(lowCut, highCut);
@@ -564,9 +571,14 @@ for(n = 0; n < list.length; n++){
 		autoTotal  = total;
 
 		// --- 6. compose the overlay -------------------------------------------
-		selectWindow(title);
+		// Straight onto the photograph. The ROIs are in the same coordinates
+		// as the copy they were found on, so they land correctly.
+		coiCloseWindow(workTitle);
+		selectWindow(plateTitle);
+		title = plateTitle;
+		coiPlaceImage(IMAGE_WIDTH);
+		Overlay.remove;
 		roiManager("Show All with labels");
-		run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
 		makeRectangle(gridX, gridY, gridW, gridH);
 		coiDrawGrid(rows, cols, gap, border, "cyan");
 		run("Select None");
@@ -722,7 +734,6 @@ for(n = 0; n < list.length; n++){
 			manualDelta = total - autoTotal;
 			// The numbers printed on the receipt must be the corrected ones.
 			Overlay.remove;
-			run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=100");
 			makeRectangle(gridX, gridY, gridW, gridH);
 			coiDrawGrid(rows, cols, gap, border, "cyan");
 			run("Select None");
@@ -1012,9 +1023,13 @@ function gridironWatershed(){
 	    "area centroid center perimeter shape fit display redirect=None decimal=3");
 	// Every value here was a bare variable name in v2, so none of them reached
 	// Analyze Particles and the filter silently used remembered values.
+	//
+	// show=Nothing: the outlines it would draw go into the overlay of the
+	// image it runs on, and that image is the copy we throw away. The receipt
+	// is drawn from the ROI manager, which is what "add" fills.
 	run("Analyze Particles...",
 	    "size=" + minSize + "-" + maxSize +
-	    " circularity=" + minCirc + "-1.00 show=Overlay display add");
+	    " circularity=" + minCirc + "-1.00 show=Nothing display add");
 }
 
 function gridironPuddle(){
@@ -1030,7 +1045,9 @@ function gridironPuddle(){
 	// Scaled for the same reason as the watershed path.
 	puddleBlur = 5 * coiSmoothScale(minSize, SMOOTH_REF, SMOOTH_FLOOR);
 	if(puddleBlur >= 0.3) run("Gaussian Blur...", "sigma=" + puddleBlur);
-	run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=50");
+	// The one paste left, and a deliberate one: the reinflated blobs are
+	// easier to judge against the plate underneath them.
+	run("Add Image...", "image=" + plateTitle + " x=0 y=0 opacity=50");
 	run("Threshold...");
 	coiPanelOpen("GRIDIRON", 4, 6, "Set the second threshold",
 	    "Puddle method.\n \n" +
@@ -1045,7 +1062,7 @@ function gridironPuddle(){
 	run("Set Measurements...",
 	    "area centroid center perimeter shape fit display redirect=None decimal=3");
 	run("Analyze Particles...",
-	    "size=" + minSize + "-" + maxSize + " show=Overlay display add");
+	    "size=" + minSize + "-" + maxSize + " show=Nothing display add");
 }
 
 

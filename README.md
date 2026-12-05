@@ -152,6 +152,11 @@ the same whatever it was shot at.
 The labels are drawn in the overlay, not into the pixels: drawn into the image
 they would be thresholded and counted as particles.
 
+**The photograph is never destroyed.** Thresholding replaces the pixels with a
+black-and-white mask, so the segmentation runs on a *copy* that is discarded
+afterwards, and the receipt is drawn straight onto the original. A copy is
+unavoidable either way — what matters is which one survives.
+
 Steps 5 and 6 carry a **colour legend**, each line written in the colour it
 describes. The hues are darkened versions of the overlay colours — pure yellow
 and pure cyan are unreadable as text on a light dialog — but they are the same

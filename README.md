@@ -105,7 +105,7 @@ on. **OK or Enter** advances it. The panel is non-blocking, so the image, the
 Threshold window and the ROI Manager all stay usable while it is up.
 
 ```
-1  straighten the plate           draw a line along a straight edge
+1  straighten the plate           turns as you let go; SPACE accepts
 2  put the grid on the array      grid follows the box; SPACE accepts
 3  define the smallest colony     OK keeps it; drag an oval to change
 4  set the threshold              carries to the next plate
@@ -113,11 +113,18 @@ Threshold window and the ROI Manager all stay usable while it is up.
 6  check it, then choose          continue / redo / save and exit
 ```
 
+**Steps 1 and 2 are live**, and the only two without the control panel. A
+dialog pauses the macro while it is open, so nothing can turn or redraw; these
+two use a text board instead, which pauses nothing, and commit on **SPACE**.
+Both act on the mouse-*release* edge, so nothing happens under the cursor half
+way through a drag.
+
 **Straightening and cropping are part of counting now**, not a separate tool.
-Step 1 levels the plate — the image turns so your line points *left to right*,
-so drawing the same edge right-to-left flips it 180, which is the quick way to
-right an upside-down photograph. An already-level line, or none at all, turns
-nothing, so OK alone skips it. Step 2's rectangle then does the cropping.
+Step 1 levels the plate — the image turns **as you release the mouse**, so
+your line points *left to right*. Drawing the same edge right-to-left flips it
+180, which is the quick way to right an upside-down photograph. An
+already-level line, or none at all, turns nothing, so SPACE alone skips it.
+Step 2's rectangle then does the cropping.
 
 The plate sits top left at 70% of the screen width, centred vertically.
 

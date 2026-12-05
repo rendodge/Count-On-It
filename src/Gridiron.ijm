@@ -820,59 +820,98 @@ showStatus("GRIDIRON done - " + plates + " plate(s), " + grand + " colonies. Res
 // ------------------------------------------------------------------ steps --
 
 function straightenPanel(label){
-	// Step 1, folded in from Croptactular. The image turns so the line ends up
-	// pointing LEFT TO RIGHT, so the direction drawn matters: the same edge
-	// drawn right-to-left reads as 180 and flips the plate, which is the quick
-	// way to right an upside-down photograph.
+	// Step 1, live like step 2 and for the same reason: a dialog pauses the
+	// macro, and nothing can turn the plate while one is open.
 	//
-	// The old version polled the keyboard and had to hold off while the mouse
-	// button was down, because a pause mid-drag looks exactly like a finished
-	// line and the image rotated under the cursor. With the panel the macro is
-	// paused until OK, so that whole problem disappears.
+	// The image turns so the line ends up pointing LEFT TO RIGHT, so the
+	// direction drawn matters - the same edge drawn right-to-left reads as 180
+	// and flips the plate, which is the quick way to right an upside-down
+	// photograph.
+	//
+	// Applied on the mouse-RELEASE edge. The original held off while the
+	// button was down instead, after a settle timer turned the image mid-drag:
+	// a pause part way through drawing a line looks exactly like a finished
+	// one. The release edge has no such ambiguity.
 	setTool("line");
 	if(seedLine.length == 4)
 		makeLine(seedLine[0], seedLine[1], seedLine[2], seedLine[3]);
 
-	again = true;
-	while(again){
-		coiPanelOpen("GRIDIRON", 1, 6, "Straighten the plate",
-		    label + "\n \n" +
-		    "TOOL   \\   line  (already selected)\n \n" +
-		    "Drag along a straight edge of the array - the lid rim\n" +
-		    "or the top row of wells, whichever is straighter.\n \n" +
-		    "The image turns so your line points LEFT TO RIGHT, so\n" +
-		    "drawing that edge RIGHT-TO-LEFT flips the plate 180.\n \n" +
-		    "OK alone turns nothing, so it skips this step.");
-		Dialog.addCheckbox("Straighten again", false);
-		Dialog.show();
-		again = Dialog.getCheckbox();
+	wasDown = false;
+	tick    = 0;
+	applied = 0;
+	drawn   = false;
+	status  = "GRIDIRON " + label + ": line along a straight edge, then SPACE";
 
-		if(selectionType() == 5){
-			getLine(x1, y1, x2, y2, lineW);
-			a = coiLineAngle(x1, y1, x2, y2);
-			if(a == 360) a = 0;
-			// A bare click reads as 90 - coiLineAngle takes the vertical
-			// branch when dx is 0 - and would quarter-turn the plate on a slip.
-			if(a != 0){
-				if(coiLineLength(x1, y1, x2, y2) >= MIN_LINE){
-					// Carried to the next image BEFORE flattening, so a batch
-					// shot at one angle is levelled the same way throughout.
-					seedLine = newArray(x1, y1, x2, y2);
-					run("Rotate... ",
-					    "angle=" + a + " interpolation=Bilinear enlarge");
-					wait(100);
-					// Lay the line flat so it reads as 0 next time round;
-					// otherwise a 180 flip would ask to flip again, for ever.
-					// Built from the line's LENGTH, because a vertical line has
-					// x1 == x2 and an endpoint copy is zero-length, which also
-					// reads as 90.
-					flat = coiFlattenLine(x1, y1, x2, y2);
-					makeLine(flat[0], flat[1], flat[2], flat[3]);
-					coiPlaceImage(IMAGE_WIDTH);
+	while(true){
+		tick = tick + 1;
+
+		getCursorLoc(cx, cy, cz, modifiers);
+		isDown = (modifiers == 16) || (modifiers == 32) || (modifiers == 48);
+		settled = false;
+		if(!isDown){
+			if(wasDown) settled = true;
+			if(!drawn)  settled = true;
+		}
+		wasDown = isDown;
+
+		if(settled){
+			turned = 0;
+			if(selectionType() == 5){
+				getLine(x1, y1, x2, y2, lineW);
+				a = coiLineAngle(x1, y1, x2, y2);
+				if(a == 360) a = 0;
+				// A bare click reads as 90 - coiLineAngle takes the vertical
+				// branch when dx is 0 - and would quarter-turn the plate.
+				if(a != 0){
+					if(coiLineLength(x1, y1, x2, y2) >= MIN_LINE){
+						// Carried to the next image BEFORE flattening, so a
+						// batch shot at one angle is levelled throughout.
+						seedLine = newArray(x1, y1, x2, y2);
+						run("Rotate... ",
+						    "angle=" + a + " interpolation=Bilinear enlarge");
+						wait(100);
+						// Laid flat so it reads as 0 next time round;
+						// otherwise a 180 flip asks to flip again, for ever.
+						// Built from the LENGTH, because a vertical line has
+						// x1 == x2 and an endpoint copy is zero-length, which
+						// also reads as 90.
+						flat = coiFlattenLine(x1, y1, x2, y2);
+						makeLine(flat[0], flat[1], flat[2], flat[3]);
+						coiPlaceImage(IMAGE_WIDTH);
+						applied = applied + a;
+						turned  = a;
+					}
 				}
 			}
+
+			note = "   Nothing turned yet.";
+			if(turned != 0)  note = "   Turned " + d2s(turned, 1) + " degrees.";
+			if(applied != 0) note = note + "  Total " + d2s(applied, 1) + ".";
+
+			coiBoardShow("GRIDIRON", 1, 6, "Straighten the plate",
+			    "   " + label + "\n \n" +
+			    "   TOOL   \\   line  (already selected)\n \n" +
+			    "   Drag along a straight edge of the array - the lid\n" +
+			    "   rim or the top row of wells, whichever is\n" +
+			    "   straighter. The plate turns as you let go.\n \n" +
+			    "   It turns so your line points LEFT TO RIGHT, so\n" +
+			    "   drawing that edge RIGHT-TO-LEFT flips it 180.\n \n" +
+			    "   SPACE accepts. Draw nothing to skip.\n \n" + note);
+			drawn = true;
 		}
+
+		// Tested OUTSIDE any selection guard, so clicking the line away
+		// cannot trap the operator here.
+		if(isKeyDown("space")){
+			coiAwaitKeyRelease("space");
+			break;
+		}
+
+		if(tick % 10 == 0) showStatus(status);
+		wait(20);
 	}
+
+	coiBoardClose();
 	run("Select None");
 }
 

@@ -58,6 +58,9 @@ A label that isn't a well on this grid is dropped **and reported** on the next
 screen. A typo that silently does nothing would be worse than no feature at
 all — you would believe a well had been overridden when it had not.
 
+**Remove first, then add.** Selecting an outline to delete it replaces the
+multi-point selection, so any points added beforehand are lost. Step 5 says so.
+
 **Correcting a plate by hand.** To remove an outline, click it (or its row in
 the ROI Manager) and press Delete there. To add a colony the tool missed, mark
 it with the **multi-point tool**. Added colonies are drawn in green. The total
@@ -106,7 +109,7 @@ Threshold window and the ROI Manager all stay usable while it is up.
 2  put the grid on the array      tick "redraw" to move the preview
 3  define the smallest colony     OK keeps it; drag an oval to change
 4  set the threshold              carries to the next plate
-5  correct it by hand             edit outlines, or force a well's verdict
+5  correct it by hand             remove outlines first, then add points
 6  check it, then choose          continue / redo / save and exit
 ```
 

@@ -562,9 +562,12 @@ for(n = 0; n < list.length; n++){
 			    "Counted " + total + " over " + (cells - nRefused) +
 			    " countable wells of " + cells + ".\n \n" +
 			    "TOOL   .:   multi-point  (already selected)\n \n" +
-			    "REMOVE   click an outline, or its row in the ROI\n" +
-			    "         Manager on the right, then Delete there\n" +
-			    "ADD      click each colony that was missed\n \n" +
+			    "1  REMOVE FIRST - click an outline, or its row in\n" +
+			    "   the ROI Manager on the right, then Delete there\n" +
+			    "2  THEN ADD - click each colony that was missed\n \n" +
+			    "That order matters: selecting an outline replaces\n" +
+			    "the multi-point selection, so points added before\n" +
+			    "a deletion are lost.\n \n" +
 			    "Judged again on OK, so clearing a lawn out of a\n" +
 			    "refused well can make it countable.");
 			// Overriding the verdict itself. Deleting outlines can turn an

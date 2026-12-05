@@ -705,21 +705,10 @@ function coiPanelOpen(tool, stepNo, stepCount, stepName, instructions){
 }
 
 
-// -------------------------------------------------- interaction primitives --
-// The step loops poll for SPACE to commit and SHIFT to add a note. Enter cannot
-// be used: IJ1's isKeyDown() accepts only alt/shift/space/control and raises
-// "Invalid key" for anything else. A non-blocking dialog would give Enter, but
-// was tried and rejected as worse to use.
-//
-// Two rules these loops keep, which v2 broke: test the keys OUTSIDE any
-// `if(selectionType()==...)` guard, so clicking the selection away cannot trap
-// the operator; and wait(20) each turn rather than spinning flat out.
-
-function coiAwaitKeyRelease(key){
-	while(isKeyDown(key)) wait(20);
-}
-
-
+// Nothing polls the keyboard any more. Every step is a panel, and a dialog's
+// OK answers to Enter natively - which is what the polled loops could never
+// do, since IJ1's isKeyDown() accepts only alt/shift/space/control and raises
+// "Invalid key" for anything else. coiAwaitKeyRelease went with them.
 
 function coiOpenAway(iterations){
 	// Morphological opening on the current binary image: erode n times, then

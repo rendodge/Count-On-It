@@ -2,11 +2,12 @@
 
 Colony counting for Fiji. Ren Dodge, Ludington Lab.
 
-Three tools, run from the **Plugins ▸ Count-On-It** menu:
+Two tools, run from the **Plugins ▸ Count-On-It** menu. Croptactular is
+retired — straightening and cropping are steps 1 and 2 of Gridiron now; see
+`src/retired/`:
 
 | Tool | Does | Version |
 |---|---|---|
-| **Croptactular** | Straighten and crop — **folded into Gridiron**; still here for Circus | 3 |
 | **Circus** | Count colonies on circular plates | 3 |
 | **Gridiron** | Count colonies arrayed in a rectangular grid, well by well | 3 |
 
@@ -35,17 +36,6 @@ the macros assumes one.
 ---
 
 ## Using it
-
-### Croptactular
-
-Per image: draw a line along a straight edge, **SPACE**; adjust the crop
-rectangle, **SPACE**. **SHIFT** adds a note. The previous image's line and
-rectangle are loaded each time, so SPACE alone accepts them unchanged.
-
-The image turns so your line ends up pointing **left to right**, so the
-direction matters: draw the same edge right-to-left and the plate flips 180°,
-which is the quick way to right an upside-down photograph. A vertical line turns
-it 90°.
 
 ### Circus
 
@@ -377,9 +367,9 @@ evidence beside it.
 
 ```
 src/COILib.ijm          the shared library - the only copy of each helper
-src/Croptactular.ijm    tool bodies, logic only
-src/Circus.ijm
+src/Circus.ijm          tool bodies, logic only
 src/Gridiron.ijm
+src/retired/            kept in the tree, out of the build and the menu
 build.py                assembles, lints and installs
 tests/COILib_test.ijm   the shared library's pure helpers
 tests/Gridiron_test.ijm Gridiron's own functions, spliced from src/
@@ -478,8 +468,11 @@ tools in Fiji.
 
 ### Known gaps
 
-- Croptactular overwrites a single `Croptactular-receipt.csv` each run, where
-  the counters write a fresh file per run.
+- **Circus has no straighten step.** Croptactular was the only way to level a
+  plate for it, and Croptactular is retired. Either move it back from
+  `src/retired/` or give Circus its own straighten panel.
+- Circus still has the old tall single-screen dialog and no screen layout,
+  where Gridiron has two short screens and places its windows.
 - The old-versus-new count comparison on real plates was never done, and the
   2beta options it needed have since been removed as wrong. The six test plates
   in `DOCUMENTATION/WF-Claude-Notebook.txt` are the record of what was checked

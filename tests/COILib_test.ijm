@@ -889,6 +889,34 @@ check("an over-long note still draws", coiStampNote(long, 200), 1);
 check("still one line", Overlay.size, 1);
 close();
 
+// -- smoothing scaled to the colony -------------------------------------------
+// The blur and the Open act on the BINARY mask, so they add and remove a fixed
+// number of pixels at every edge: drastic for a small colony, trivial for a
+// large one. Sigma 2 and three Open iterations - fine for a 300 px colony -
+// erase a 25 px one outright, which is why colonies the operator could plainly
+// see never reached the Results table.
+//
+// Scaled on RADIUS, since blur and erosion are lengths, not areas.
+check("the reference size is unchanged", coiSmoothScale(300, 300, 16), 1);
+check("the floor size gets nothing", coiSmoothScale(16, 300, 16), 0);
+check("below the floor also gets nothing", coiSmoothScale(4, 300, 16), 0);
+mid = coiSmoothScale(100, 300, 16);
+check("a middling colony gets part of it", d2s(mid, 2), "0.45");
+// Radius, not area: by area 100/300 would be 0.33, and blurring by a third
+// of the reference would still flatten a colony a third the size.
+check("scaled on radius, not area", d2s(mid * 2, 1), "0.9");   // sigma
+small = coiSmoothScale(25, 300, 16);
+check("a small colony gets almost none", d2s(small * 2, 1), "0.2");
+check("and no Open iterations at all", round(3 * small), 0);
+// More is harmless on a large colony, but capped so one absurd setting cannot
+// erode a plate away.
+big = coiSmoothScale(1200, 300, 16);
+more = 0;
+if(big > 1) more = 1;
+check("a large colony gets more", more, 1);
+check("but not without limit", coiSmoothScale(900000, 300, 16), 2);
+check("a degenerate range is a no-op", coiSmoothScale(50, 16, 16), 1);
+
 // -- smoke calls --------------------------------------------------------------
 // Not assertions about behaviour so much as a guarantee that these bodies are
 // PARSED. IJ1 parses a function only when it is called, so an untested

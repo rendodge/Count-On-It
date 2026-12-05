@@ -190,8 +190,27 @@ keypress.
 **If colonies you can see are not being counted, this is the first thing to
 check — it is an *area*, not a diameter.** A colony 25 px across is about 490
 px of area and passes a 300 px minimum; one 15 px across is about 175 and is
-dropped silently. After that, look at Open iterations, which erodes away
-anything narrower than roughly twice its setting.
+dropped silently.
+
+### Smoothing is scaled to the colony
+
+The blur and the Open both act on the **binary mask**, so they add and remove a
+fixed number of pixels at every edge — drastic for a small colony, trivial for
+a large one. Sigma 2 and three Open iterations round the edges of a 300 px
+colony nicely and erase a 25 px one outright.
+
+Both are therefore scaled to the smallest-colony size, on *radius* rather than
+area since blur and erosion are lengths:
+
+```
+smallest colony 300 px  ->  sigma 2.0, Open 3     (the original settings)
+                100 px  ->  sigma 0.9, Open 1
+                 25 px  ->  no blur,   Open 0
+```
+
+So *Open iterations* in the advanced screen is the value at a 300 px colony,
+not an absolute. Tell the tool your colonies are small and it stops smoothing
+them away.
 
 That one number does two jobs: anything smaller is not a colony and counts
 nothing, and nothing smaller can contribute to the colony *scale*.

@@ -147,7 +147,7 @@ if(advanced){
 		Dialog.addNumber("Min circularity:", minCirc);
 		Dialog.addNumber("Max aspect ratio:", maxAspect);
 		Dialog.addToSameRow();
-		Dialog.addNumber("Open iterations:", openIters);
+			Dialog.addNumber("Open iterations at a 300 px colony:", openIters);
 
 		Dialog.addMessage("Counting:", 12);
 		Dialog.addNumber("Round enough to be one colony:", meanCirc);
@@ -214,6 +214,13 @@ coiPrefSet("grid.manual", allowManual);
 // field: with a sound scale there is nothing to tune here, and every extra
 // dial is another thing to set wrong.
 SPLIT_ABOVE = 1.5;
+// The binary smoothing is scaled against these. SMOOTH_REF is the colony size
+// the stated Open iterations and BLUR_AT_REF belong to; at SMOOTH_FLOOR there
+// is no smoothing at all, because at that size there is no colony left after
+// any. Both are areas in px.
+SMOOTH_REF   = 300;
+SMOOTH_FLOOR = 16;
+BLUR_AT_REF  = 2;
 if(maxSize == "") maxSize = "Infinity";
 rows = round(rows);
 cols = round(cols);
@@ -919,9 +926,24 @@ function gridironWatershed(){
 	run("Remove Overlay");
 	setOption("BlackBackground", false);
 	run("Convert to Mask");
-	run("Gaussian Blur...", "sigma=2");
-	run("Make Binary");
-	coiOpenAway(openIters);
+
+	// Both of these act on the BINARY mask, so they add and remove a fixed
+	// number of pixels at every edge - drastic for a small colony, trivial
+	// for a large one. Scaled to the colony size the operator set, so the
+	// amount of rounding is the same FRACTION of a colony on every plate.
+	//
+	//   smallest colony 300 px  ->  sigma 2.0, Open 3   (as it always was)
+	//                   100 px  ->  sigma 0.9, Open 1
+	//                    25 px  ->  no blur,   Open 0
+	smooth = coiSmoothScale(minSize, SMOOTH_REF, SMOOTH_FLOOR);
+	sigma  = BLUR_AT_REF * smooth;
+	// Below this the blur cannot move a binary edge at all, so the pass is
+	// skipped rather than run for nothing.
+	if(sigma >= 0.3){
+		run("Gaussian Blur...", "sigma=" + sigma);
+		run("Make Binary");
+	}
+	coiOpenAway(round(openIters * smooth));
 	run("Select None");
 	run("Watershed");
 	// Set here rather than once at the start, as v2 did, so the columns the
@@ -945,7 +967,9 @@ function gridironPuddle(){
 	run("Open");
 	run("Remove Overlay");
 	if(roiManager("count") > 0) roiManager("reset");
-	run("Gaussian Blur...", "sigma=5");
+	// Scaled for the same reason as the watershed path.
+	puddleBlur = 5 * coiSmoothScale(minSize, SMOOTH_REF, SMOOTH_FLOOR);
+	if(puddleBlur >= 0.3) run("Gaussian Blur...", "sigma=" + puddleBlur);
 	run("Add Image...", "image=" + overlayTitle + " x=0 y=0 opacity=50");
 	run("Threshold...");
 	coiPanelOpen("GRIDIRON", 4, 6, "Set the second threshold",

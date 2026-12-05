@@ -727,6 +727,34 @@ function coiPanelOpen(tool, stepNo, stepCount, stepName, instructions){
 // do, since IJ1's isKeyDown() accepts only alt/shift/space/control and raises
 // "Invalid key" for anything else. coiAwaitKeyRelease went with them.
 
+function coiSmoothScale(minColonyArea, refArea, floorArea){
+	// How much binary smoothing a plate can take, as a multiplier on the
+	// reference settings. 0 at floorArea, 1 at refArea.
+	//
+	// Both the blur and the Open act on the BINARY mask, so they are pure
+	// morphology - they add and remove a fixed number of PIXELS at the edge
+	// of every object. A fixed amount is therefore drastic for a small colony
+	// and trivial for a large one: a blur of sigma 2 followed by
+	// re-thresholding erases a 4 px object outright while barely rounding a
+	// 20 px one. That is why colonies the operator could plainly see were
+	// never reaching the Results table.
+	//
+	// Scaled on RADIUS, not area, because blur and erosion are lengths. The
+	// colony radius for an area A is sqrt(A/PI).
+	if(refArea <= floorArea) return 1;
+	if(minColonyArea < 0) return 0;
+	r  = sqrt(minColonyArea / PI);
+	r0 = sqrt(floorArea / PI);
+	r1 = sqrt(refArea / PI);
+	f = (r - r0) / (r1 - r0);
+	if(f < 0) f = 0;
+	// Allowed above 1 for genuinely large colonies, where more smoothing is
+	// harmless and helps the watershed, but capped so one absurd setting
+	// cannot erode a plate away.
+	if(f > 2) f = 2;
+	return f;
+}
+
 function coiOpenAway(iterations){
 	// Morphological opening on the current binary image: erode n times, then
 	// dilate n times. Anything narrower than about 2n pixels disappears

@@ -1086,14 +1086,24 @@ function drawCellCounts(counts, refused, ox, oy, w, h){
 	if(pt < 12) pt = 12;
 	if(pt > cap) pt = cap;
 	setFont("SansSerif", pt, "bold");
+	// The grid line this has to clear, same figure coiDrawGrid uses.
+	stroke = round(3 * coiPxScale(w));
+	if(stroke < 1) stroke = 1;
 	for(j = 0; j < rows; j++){
 		for(i = 0; i < cols; i++){
 			c = j * cols + i;
 			if(refused[c] == 1) setColor("orange");
 			else                setColor("cyan");
 			label = wellValue(counts[c], refused[c]);
-			Overlay.drawString(label, ox + cw * i + border,
-			                   oy + ch * j + border + pt);
+			// Inset from the cell's own lines. The number used to be drawn at
+			// the corner, so with the border inset down to 1 px it sat on top
+			// of both the left and the top line and was hard to read against
+			// the cyan. The pad scales with the type and always clears the
+			// stroke, which scales with the plate.
+			pad = round(pt * 0.3);
+			if(pad < stroke + 2) pad = stroke + 2;
+			Overlay.drawString(label, ox + cw * i + border + pad,
+			                   oy + ch * j + border + pad + pt);
 		}
 	}
 	Overlay.show();

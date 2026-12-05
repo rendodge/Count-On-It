@@ -448,6 +448,42 @@ check("zero share disables the rule",
 safe = coiFlagOversizedWells(arr1(9999), arr1(-1), 2, oWell, 0.3);
 check("a particle in no well refuses nothing", coiSum(safe), 0);
 
+// -- overgrown spots that threshold as RINGS -----------------------------------
+// The rim takes the stain and the flat centre does not, so the particle is an
+// annulus: its AREA is only the rim, small enough to pass a share-of-the-well
+// test, while the thing covers the whole well. Solidity is area over convex
+// area, so area / solidity gives the disc back.
+//
+// A ring of outer radius r with the middle 80% hollow has area 0.36 of the
+// disc, and therefore solidity 0.36.
+ringArea = 3600;
+ringSolid = 0.36;
+fp = coiFootprints(arr1(ringArea), arr1(ringSolid));
+check("a ring's footprint is the disc it encloses", round(fp[0]), 10000);
+// A solid colony is its own footprint.
+solid = coiFootprints(arr1(5000), arr1(1.0));
+check("a solid piece is unchanged", solid[0], 5000);
+
+// Judged on area the ring passes; judged on footprint it does not.
+wells10k = arr1(10000);
+byArea = coiFlagOversizedWells(arr1(ringArea), arr1(0), 1, wells10k, 0.5);
+check("by raw area the ring slips through", byArea[0], 0);
+byPrint = coiFlagOversizedWells(fp, arr1(0), 1, wells10k, 0.5);
+check("by footprint it is refused", byPrint[0], 1);
+
+// Degenerate solidity must not invent a footprint: a missing column reads NaN,
+// and a hairline ring would otherwise divide by almost nothing.
+missing = coiFootprints(arr1(700), arr1(0/0));
+check("missing solidity falls back to area", missing[0], 700);
+zero = coiFootprints(arr1(700), arr1(0));
+check("zero solidity falls back to area", zero[0], 700);
+impossible = coiFootprints(arr1(700), arr1(1.4));
+check("impossible solidity falls back to area", impossible[0], 700);
+hair = coiFootprints(arr1(700), arr1(0.001));
+check("a hairline ring is floored at ten times", hair[0], 7000);
+short = coiFootprints(newArray(500, 600), newArray(0));
+check("a short solidity array is survivable", short[1], 600);
+
 // The drawn rectangle is what a share is measured against, so edge wells -
 // which take the border inset - are smaller than middle ones. A 4x4 grid on
 // 400x400 with gap 20, border 40: middle cells 80x80, corner cells 50x50.

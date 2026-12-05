@@ -936,6 +936,39 @@ function coiCellAreas(cols, rows, gap, border, ox, oy, w, h){
 	return out;
 }
 
+function coiFootprints(areas, solidities){
+	// How much GROUND each piece covers, hole included - its convex area.
+	//
+	// An overgrown spot often thresholds as a RING: the rim takes the stain
+	// and the flat centre does not. Its area is then only the annulus, small
+	// enough to pass a share-of-the-well test, while the thing itself covers
+	// the whole well. Solidity is area over convex-hull area, so area divided
+	// by solidity gives the hull back - the disc the ring encloses.
+	//
+	// Solidity is one of ImageJ's shape descriptors and comes free with the
+	// measurements already requested. If the column is missing it reads NaN,
+	// and NaN must be caught EXPLICITLY: every comparison against it is false,
+	// so it falls straight THROUGH the guards below and into the division,
+	// making every footprint NaN. That then compares false against the
+	// threshold and silently switches the whole rule off - which is how a
+	// missing column would have become "no well is ever refused", with nothing
+	// to show for it. Found by a test, not by a plate.
+	out = newArray(areas.length);
+	for(i = 0; i < areas.length; i++){
+		out[i] = areas[i];
+		if(i >= solidities.length) continue;
+		s = solidities[i];
+		if(isNaN(s)) continue;
+		if(s <= 0) continue;
+		if(s > 1) continue;
+		// Floored: a hairline ring would otherwise divide by almost nothing
+		// and claim a footprint many times the plate.
+		if(s < 0.1) s = 0.1;
+		out[i] = areas[i] / s;
+	}
+	return out;
+}
+
 function coiFlagOversizedWells(areas, cellOf, nCells, wellAreas, maxShare){
 	// 1 where ONE piece of growth covers too much of its well.
 	//
@@ -944,6 +977,10 @@ function coiFlagOversizedWells(areas, cellOf, nCells, wellAreas, maxShare){
 	// count them, and reporting 1 is worse than reporting nothing. This is
 	// independent of shape: such growth is often perfectly round, so the
 	// merged-mass rule does not see it.
+	//
+	// `areas` here should be FOOTPRINTS from coiFootprints, not raw areas, so
+	// that a spot which thresholded as a ring is judged on the ground it
+	// covers rather than on the width of its rim.
 	out = newArray(maxOf(1, nCells));
 	if(maxShare <= 0) return out;
 	for(i = 0; i < areas.length; i++){

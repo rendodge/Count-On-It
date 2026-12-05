@@ -407,6 +407,9 @@ for(n = 0; n < list.length; n++){
 			aspects = coiResultsColumn("AR");
 			partX   = coiResultsColumn("X");
 			partY   = coiResultsColumn("Y");
+			// Area over convex area. An overgrown spot that thresholded as a
+			// ring has a small area but a well-filling footprint.
+			solids  = coiResultsColumn("Solidity");
 
 			// Which well each particle is in, gap and border excluded. Anything
 			// with no well is dropped before counting, so growth in the border
@@ -464,7 +467,8 @@ for(n = 0; n < list.length; n++){
 
 			// A spot grown out to fill its well. Independent of shape, because
 			// such growth is usually ROUND and the merged rule never sees it.
-			oversized = coiFlagOversizedWells(coiKeepWhereZero(areas, rejected),
+			prints    = coiFootprints(areas, solids);
+			oversized = coiFlagOversizedWells(coiKeepWhereZero(prints, rejected),
 			                                  keptCell, cells, wellAreas, maxSingle);
 			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
 			// The plain backstop, for anyone who would rather say outright
@@ -558,16 +562,31 @@ for(n = 0; n < list.length; n++){
 			}
 			run("Select None");
 			roiAreas = newArray(roiLabels.length);
+			roiPrints = newArray(roiLabels.length);
 			for(a = 0; a < roiLabels.length; a++){
 				roiManager("Select", a);
 				getStatistics(pxArea);
 				roiAreas[a] = pxArea;
+				// Convex area of the selection, so a ring left in place after
+				// hand editing is still judged on the ground it covers.
+				roiPrints[a] = pxArea;
+				// Only for selection types that can BE concave: a rectangle
+				// (0), an oval (1) and a point (10) already are their own
+				// hull, and Convex Hull on one is at best a waste and at
+				// worst an error that would stop the macro mid-plate.
+				st = selectionType();
+				if(st == 2 || st == 3 || st == 4 || st == 9){
+					run("Convex Hull");
+					getStatistics(hullArea);
+					if(hullArea > pxArea) roiPrints[a] = hullArea;
+					roiManager("Select", a);
+				}
 			}
 			run("Select None");
 			cellNA   = coiFlagUnresolvedWells(roiAreas, roiMerged, roiCell,
 			                                  cells, maxMerged);
 			wellAreas = coiCellAreas(cols, rows, gap, border, 0, 0, gridW, gridH);
-			oversized = coiFlagOversizedWells(roiAreas, roiCell, cells,
+			oversized = coiFlagOversizedWells(roiPrints, roiCell, cells,
 			                                  wellAreas, maxSingle);
 			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
 			if(maxCount > 0){

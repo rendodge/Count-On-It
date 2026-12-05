@@ -250,6 +250,15 @@ anyone could count them, and reporting 1 is worse than reporting nothing.
 a well is N/A  =  any ONE piece covers more than 0.3 of the well
 ```
 
+**Measured on footprint, not area, so rings are caught.** An overgrown spot
+often thresholds as a *ring* — the rim takes the stain and the flat centre does
+not. Its area is then only the annulus, small enough to pass a share test,
+while the thing itself fills the well. Solidity is area over convex area, so
+area ÷ solidity gives back the disc the ring encloses, and that is what the
+share is measured on. A ring with the middle 80% hollow has an area of 0.36 of
+its disc and a solidity of 0.36 — judged on area it slips through, judged on
+footprint it does not.
+
 The share is measured against the well's **drawn rectangle**, so edge and
 corner wells — which take the border inset on one or two sides — are smaller
 than the middle ones and are judged against their own area. 0 switches it off.

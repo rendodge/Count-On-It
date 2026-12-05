@@ -187,9 +187,13 @@ check("csv header", lines[0], "one,two");
 // Wide enough for a two-digit column number, narrow enough to stay a border,
 // and clamped at both ends so a thumbnail and a 6000 px scan both work.
 check("a margin for a typical plate", coiLabelMargin(3000, 2000), 80);
-check("a small image gets the floor", coiLabelMargin(300, 200), 28);
+check("a small image gets the floor", coiLabelMargin(300, 200), 24);
 check("a middling one scales", coiLabelMargin(1500, 1000), 40);
 check("the SHORT side decides", coiLabelMargin(6000, 1000), 40);
+// No upper cap: 4% is never absurd, and an 80 px ceiling made the labels
+// shrink in relative terms on anything much over 2000 px - which started
+// mattering the moment plates stopped being resized to a fixed width.
+check("a big scan gets a big margin", coiLabelMargin(6000, 4000), 160);
 
 // The margin itself, on a real image: wide on the left and top for the labels,
 // a thin edge on the other two sides. Canvas Size anchors at ONE position, so
@@ -413,6 +417,19 @@ got = coiResizeLongEdge(0, 0);
 check("a zero target does nothing", getWidth(), 400);
 check("and says so", got, 0);
 close();
+
+// -- drawing sizes follow the resolution --------------------------------------
+// Band height, type and line widths were all sized for a 3000 px image, which
+// was safe while every plate was resized to exactly that. They are multiplied
+// by this now, so a receipt reads the same whatever it was shot at.
+check("the old reference size is unity", coiPxScale(3000), 1);
+check("a double-size plate doubles", coiPxScale(6000), 2);
+check("a half-size plate halves", coiPxScale(1500), 0.5);
+// Clamped at both ends: a thumbnail still needs legible type, and nothing is
+// served by a 400 pt number on a huge scan.
+check("tiny images are floored", coiPxScale(100), 0.25);
+check("huge ones are capped", coiPxScale(60000), 4);
+check("a missing width is neutral", coiPxScale(0), 1);
 
 // -- the cap: downscale only, never enlarge ------------------------------------
 // Resampling costs information - halving the long edge halves every colony
@@ -944,14 +961,14 @@ close();
 // ellipsis at least says there is more, and the full text is in the CSV.
 newImage("band", "RGB black", 1200, 400, 1);
 Overlay.remove;
-check("an empty note draws nothing", coiStampNote("   ", 200), 0);
+check("an empty note draws nothing", coiStampNote("   "), 0);
 check("and leaves the overlay alone", Overlay.size, 0);
-check("a note draws", coiStampNote("contaminated, top left", 200), 1);
+check("a note draws", coiStampNote("contaminated, top left"), 1);
 check("one line for one note", Overlay.size, 1);
 Overlay.remove;
 long = "this note is far too long to fit beside the filename and the timestamp" +
        " and therefore has to be cut off somewhere sensible";
-check("an over-long note still draws", coiStampNote(long, 200), 1);
+check("an over-long note still draws", coiStampNote(long), 1);
 check("still one line", Overlay.size, 1);
 close();
 

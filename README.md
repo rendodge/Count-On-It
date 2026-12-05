@@ -142,6 +142,13 @@ go up as soon as the grid is applied, so the wells can be named while you are
 still working on the plate — which is what the *force this well* fields at step
 4 are typed from.
 
+**Everything drawn on the plate scales with its resolution** — band height,
+all the type, the grid stroke and the colony outlines. They were sized for a
+3000 px image, which was safe while every plate was resized to exactly that;
+now that plates keep their own resolution they are multiplied by
+`width / 3000`, clamped to a quarter and four times. A receipt therefore reads
+the same whatever it was shot at.
+
 The labels are drawn in the overlay, not into the pixels: drawn into the image
 they would be thresholded and counted as particles.
 

@@ -770,7 +770,7 @@ for(n = 0; n < list.length; n++){
 		// Onto the band, bottom right. The band already exists - it is stamped
 		// before this step so the printed total is the final one - so the note
 		// is added to it rather than the whole thing being stamped twice.
-		coiStampNote(notes, BAND);
+		coiStampNote(notes);
 
 		if(next == "Redo this image"){
 			redo = true;
@@ -1073,9 +1073,14 @@ function drawCellCounts(counts, refused, ox, oy, w, h){
 	// reads N/A in orange.
 	cw = w / cols;
 	ch = h / rows;
+	// A quarter of the smaller cell dimension, so it already scales with the
+	// plate. The CAP did not, and bit the moment images stopped being resized
+	// to 3000: at full resolution every well number sat at 72 pt while the
+	// wells around it were twice the size.
 	pt = round(minOf(cw, ch) / 4);
+	cap = round(72 * coiPxScale(w));
 	if(pt < 12) pt = 12;
-	if(pt > 72) pt = 72;
+	if(pt > cap) pt = cap;
 	setFont("SansSerif", pt, "bold");
 	for(j = 0; j < rows; j++){
 		for(i = 0; i < cols; i++){

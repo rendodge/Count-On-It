@@ -348,6 +348,21 @@ function coiCsvAppend(path, row){
 
 // ------------------------------------------------------------- image prep --
 
+function coiPxScale(width){
+	// Everything drawn onto a plate - band height, type, line widths - was
+	// sized for a 3000 px image, which was safe while every image was resized
+	// to exactly that. Now that plates keep their own resolution, those are
+	// multiplied by this so a receipt looks the same whatever it was shot at.
+	//
+	// Clamped at both ends: a thumbnail still needs legible type, and nothing
+	// is served by a 400 pt number on a huge scan.
+	if(width <= 0) return 1;
+	s = width / 3000;
+	if(s < 0.25) s = 0.25;
+	if(s > 4) s = 4;
+	return s;
+}
+
 function coiCapLongEdge(target, landscape){
 	// Downscale ONLY if the image is bigger than the cap; never enlarge.
 	//
@@ -452,7 +467,9 @@ function coiDrawGrid(rows, cols, gap, border, colour){
 	// pasted colour copy of the plate, and an Overlay.remove here would delete
 	// that copy; the caller clears it when it wants a clean slate.
 	getSelectionBounds(ox, oy, ow, oh);
-	run("Overlay Options...", "stroke=" + colour + " width=3 fill=none");
+	gw = round(3 * coiPxScale(getWidth()));
+	if(gw < 1) gw = 1;
+	run("Overlay Options...", "stroke=" + colour + " width=" + gw + " fill=none");
 
 	for(j = 0; j < rows; j++){
 		for(i = 0; i < cols; i++){
@@ -556,9 +573,12 @@ function coiWellList(text, cols, rows){
 function coiLabelMargin(w, h){
 	// How wide a labelled margin should be for an image of this size. Big
 	// enough for a two-digit column number, small enough to stay a border.
+	// 4% of the short side is never absurd at either end, so there is only a
+	// floor - a thumbnail still needs room for a two-digit number. The old
+	// 80 px cap made the labels shrink, relatively, on anything above about
+	// 2000 px, which mattered the moment plates stopped being resized.
 	m = round(minOf(w, h) * 0.04);
-	if(m < 28) m = 28;
-	if(m > 80) m = 80;
+	if(m < 24) m = 24;
 	return m;
 }
 
@@ -1285,7 +1305,9 @@ function coiMarkColonies(counts, streaks){
 	//   magenta '~'     no well, or a rim reflection: worth nothing either way
 	//   orange  as-is   in a well refused as uncountable
 	roiManager("UseNames", "true");
-	roiManager("Set Line Width", 2);
+	lw = round(2 * coiPxScale(getWidth()));
+	if(lw < 1) lw = 1;
+	roiManager("Set Line Width", lw);
 	for(i = 0; i < roiManager("count"); i++){
 		roiManager("Select", i);
 		roiManager("Rename", "");
@@ -1366,7 +1388,7 @@ function coiSumRoiLabels(){
 	return total;
 }
 
-function coiStampNote(note, bandHeight){
+function coiStampNote(note){
 	// The operator's note, bottom right of the band. Drawn after the band
 	// because the note is typed at the LAST step, by which time the band is
 	// already there - adding to it beats stamping the whole thing twice.
@@ -1376,17 +1398,19 @@ function coiStampNote(note, bandHeight){
 	// A note that collided would be unreadable; one that ends in an ellipsis
 	// at least says there is more, and the full text is in the results file.
 	if(String.trim(note) == "") return 0;
-	setColor("white");
-	setFont("SansSerif", 40, "plain");
 	w = getWidth();
 	h = getHeight();
+	s = coiPxScale(w);
+	setColor("white");
+	setFont("SansSerif", round(40 * s), "plain");
 	room = round(w * 0.42);                 // the left half belongs to the stamp
 	shown = note;
 	while(getStringWidth(shown) > room){
 		if(lengthOf(shown) < 5) break;
 		shown = substring(shown, 0, lengthOf(shown) - 5) + "...";
 	}
-	Overlay.drawString(shown, w - getStringWidth(shown) - 20, h - 20);
+	Overlay.drawString(shown, w - getStringWidth(shown) - round(20 * s),
+	                   h - round(20 * s));
 	Overlay.show();
 	return 1;
 }
@@ -1396,15 +1420,17 @@ function coiStampReceipt(label, headline, bandHeight){
 	// it, so the saved JPEG says what it is without reference to a spreadsheet.
 	setBackgroundColor(0, 0, 0);
 	w = getWidth();
+	s = coiPxScale(w);
+	bandHeight = round(bandHeight * s);
 	h = getHeight() + bandHeight;
 	run("Canvas Size...", "width=" + w + " height=" + h + " position=Top-Center");
 
 	setColor("white");
-	setFont("SansSerif", 60, "bold");
-	Overlay.drawString(headline, 20, h - bandHeight + 80);
-	setFont("SansSerif", 40, "plain");
+	setFont("SansSerif", round(60 * s), "bold");
+	Overlay.drawString(headline, round(20 * s), h - bandHeight + round(80 * s));
+	setFont("SansSerif", round(40 * s), "plain");
 	Overlay.drawString(label + "     " + coiStamp() + "     COUNT ON-IT " + coiVersion(),
-	                   20, h - 20);
+	                   round(20 * s), h - round(20 * s));
 	Overlay.show();
 	return h;
 }

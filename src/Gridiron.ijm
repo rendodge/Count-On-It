@@ -535,7 +535,9 @@ for(n = 0; n < list.length; n++){
 		run("Select None");
 		coiDrawWellLabels(rows, cols, gridX, gridY, gridW, gridH);
 		drawCellCounts(cellCounts, cellNA, gridX, gridY, gridW, gridH);
-		run("Set Scale...", "distance=" + gridW + " known=" + plateMM + " unit=mm");
+		// The scale is set LAST, with the band, so that nothing downstream can
+		// measure under it. Setting it here, before the hand-correction step,
+		// is what turned the ROI areas into mm2 and quietly cleared every N/A.
 
 		// --- 5. corrections by hand ------------------------------------------
 		// The counter gets the easy wells right and the hard ones wrong, and
@@ -607,7 +609,14 @@ for(n = 0; n < list.length; n++){
 			roiPrints = newArray(roiLabels.length);
 			for(a = 0; a < roiLabels.length; a++){
 				roiManager("Select", a);
-				getStatistics(pxArea);
+				// getRawStatistics, NOT getStatistics: once Set Scale has run,
+				// getStatistics returns CALIBRATED area - mm2 here - while the
+				// colony scale, the well areas and every threshold they are
+				// compared against are in pixels. That mismatch made every
+				// outline look microscopic, so nothing was ever a merged mass
+				// or an oversized spot, and every N/A well silently became
+				// countable the moment the hand-correction step ran.
+				getRawStatistics(pxArea);
 				roiAreas[a] = pxArea;
 				// A hand-drawn point or oval has no meaningful circularity;
 				// NaN reads as "not round" everywhere else, so it is forced
@@ -625,7 +634,7 @@ for(n = 0; n < list.length; n++){
 				st = selectionType();
 				if(st == 2 || st == 3 || st == 4 || st == 9){
 					run("Convex Hull");
-					getStatistics(hullArea);
+					getRawStatistics(hullArea);
 					if(hullArea > pxArea) roiPrints[a] = hullArea;
 					roiManager("Select", a);
 				}
@@ -683,6 +692,7 @@ for(n = 0; n < list.length; n++){
 		// --- 6c. the band, applied last ---------------------------------------
 		// After the corrections, so the printed total is the final one, and so
 		// the canvas is not resized underneath the ROIs while they are edited.
+		run("Set Scale...", "distance=" + gridW + " known=" + plateMM + " unit=mm");
 		coiStampReceipt(list[n], "Colonies counted = " + total +
 		                "   (" + rows + " x " + cols + " wells, " +
 		                nRefused + " N/A)", BAND);
@@ -881,7 +891,7 @@ function colonyPanel(current){
 		again = Dialog.getCheckbox();
 
 		if(selectionType() == 0 || selectionType() == 1){
-			getStatistics(picked);
+			getRawStatistics(picked);     // pixels: minSize is a pixel area
 			if(picked > 0) area = picked;
 		}
 	}

@@ -10,6 +10,8 @@ separate tool over the same folder was busywork. The straighten logic lives in
 `straightenPanel()` in `src/Gridiron.ijm` — ported, not rewritten, including
 the direction-flips-180 behaviour, the short-line guard and the line flattening.
 
-**Circus has no straighten step of its own.** If a circular plate needs
-levelling, that is the gap this left. Either move this file back to `src/` and
-rebuild, or give Circus its own straighten panel.
+Circus has no straighten step and does not need one: its plates are round, so
+there is no orientation to correct. Nothing was lost by retiring this.
+
+To bring it back anyway, move the file up to `src/` and rebuild — the glob
+there is not recursive, which is the whole mechanism.

@@ -468,9 +468,6 @@ tools in Fiji.
 
 ### Known gaps
 
-- **Circus has no straighten step.** Croptactular was the only way to level a
-  plate for it, and Croptactular is retired. Either move it back from
-  `src/retired/` or give Circus its own straighten panel.
 - Circus still has the old tall single-screen dialog and no screen layout,
   where Gridiron has two short screens and places its windows.
 - The old-versus-new count comparison on real plates was never done, and the

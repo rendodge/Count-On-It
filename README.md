@@ -81,7 +81,7 @@ is rebuilt from what is in the ROI Manager when you press OK.
 | red `(+n)` | a clump the counter estimated as *n* colonies |
 | cyan `-` | a particle rejected as too small or too elongated |
 | magenta `~` | discarded — a reflection off the plate rim (Circus), or in no well at all (Gridiron) |
-| orange `#` | a merged mass, or in a well refused as N/A — Gridiron only |
+| orange | in a well refused as N/A — keeps its own `+` or `(+n)` label |
 | green `+` | added by hand |
 
 **Settings** are remembered while Fiji stays open and go back to the built-in

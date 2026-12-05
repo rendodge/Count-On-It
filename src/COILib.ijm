@@ -1180,9 +1180,29 @@ function coiFlagRimStreaks(xs, ys, aspects, angles, cx, cy, plateR,
 
 // ------------------------------------------------------------- the receipt --
 
+function coiCountLabel(count){
+	// What an outline is worth, written the way coiCountFromLabel reads it
+	// back. The LABEL is the record of the count, so it must never be
+	// replaced by a status symbol for a particle that still counts - doing
+	// exactly that is what made "force to count" return 0: the outlines in a
+	// refused well were relabelled "#", the step 4 rebuild read every one as
+	// nothing, and there was no count left to restore.
+	if(count == 0) return "-";
+	if(count == 1) return "+";
+	return "(+" + count + ")";
+}
+
 function coiMarkColonies(counts, streaks){
-	// Recolour the ROIs by what the counter made of each: cyan '-' rejected,
-	// yellow '+' one colony, red '(+n)' a clump counted as n.
+	// Colour the ROIs by what the counter made of each, and label them with
+	// what they are WORTH. Status that does not change the count - orange for
+	// "in a well I refused" - is carried by colour alone, so the number
+	// survives and the operator can overrule the refusal.
+	//
+	//   cyan    '-'     rejected as too small or too elongated
+	//   yellow  '+'     one colony
+	//   red     '(+n)'  a clump counted as n
+	//   magenta '~'     no well, or a rim reflection: worth nothing either way
+	//   orange  as-is   in a well refused as uncountable
 	roiManager("UseNames", "true");
 	roiManager("Set Line Width", 2);
 	for(i = 0; i < roiManager("count"); i++){
@@ -1193,27 +1213,48 @@ function coiMarkColonies(counts, streaks){
 	for(i = 0; i < roiManager("count"); i++){
 		if(i >= counts.length) return;     // guard: v2 indexed blind
 		roiManager("Select", i);
-		if(i < streaks.length && streaks[i] == 2){
-			// In a well the counter refused. Orange, and distinct from magenta,
-			// because the operator's response differs: magenta means the tool
-			// threw away something that was not a colony, orange means it
-			// refused to guess at something that was.
-			roiManager("Rename", "#");
-			roiManager("Set Color", "orange");
-		} else if(i < streaks.length && streaks[i] == 1){
+
+		if(i < streaks.length && streaks[i] == 1){
 			roiManager("Rename", "~");            // rim reflection, or no well
 			roiManager("Set Color", "magenta");
+			continue;
+		}
+
+		roiManager("Rename", coiCountLabel(counts[i]));
+		if(i < streaks.length && streaks[i] == 2){
+			roiManager("Set Color", "orange");    // in a refused well
 		} else if(counts[i] == 0){
-			roiManager("Rename", "-");
 			roiManager("Set Color", "cyan");
 		} else if(counts[i] == 1){
-			roiManager("Rename", "+");
 			roiManager("Set Color", "yellow");
 		} else {
-			roiManager("Rename", "(+" + counts[i] + ")");
 			roiManager("Set Color", "red");
 		}
 	}
+}
+
+function coiRecolourWells(roiCell, refusedByCell){
+	// After the operator has overruled a well, repaint its outlines so the
+	// receipt agrees with the verdict. Labels are left alone - they are the
+	// count, and the count did not change.
+	for(i = 0; i < roiManager("count"); i++){
+		if(i >= roiCell.length) return;
+		c = roiCell[i];
+		if(c < 0) continue;
+		if(c >= refusedByCell.length) continue;
+		roiManager("Select", i);
+		nm = selectionName;
+		if(refusedByCell[c] == 1){
+			roiManager("Set Color", "orange");
+		} else if(nm == "-"){
+			roiManager("Set Color", "cyan");
+		} else if(nm == "+"){
+			roiManager("Set Color", "yellow");
+		} else if(startsWith(nm, "(+")){
+			roiManager("Set Color", "red");
+		}
+	}
+	run("Select None");
 }
 
 function coiCountFromLabel(name){

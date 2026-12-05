@@ -587,20 +587,26 @@ for(n = 0; n < list.length; n++){
 			cellParts  = coiCellSums(roiOnes, roiCell, cells);
 			// The wells are judged again from what is left. Deleting the lawn
 			// out of a refused well should make it countable, and the operator
-			// has no other way to say so. Judged on the ROI labels: an outline
-			// the counter called a merged mass still carries its "#".
-			roiMerged = newArray(roiLabels.length);
-			for(a = 0; a < roiLabels.length; a++){
-				roiManager("Select", a);
-				if(selectionName == "#") roiMerged[a] = 1;
-			}
-			run("Select None");
+			// has no other way to say so.
+			//
+			// Merged masses are MEASURED again rather than read off a label.
+			// They used to be found by looking for the "#" the marker wrote,
+			// which stopped existing when that symbol was removed - and it
+			// would have been wrong anyway for an outline the operator had
+			// just added or reshaped.
 			roiAreas = newArray(roiLabels.length);
+			roiCircs = newArray(roiLabels.length);
 			roiPrints = newArray(roiLabels.length);
 			for(a = 0; a < roiLabels.length; a++){
 				roiManager("Select", a);
 				getStatistics(pxArea);
 				roiAreas[a] = pxArea;
+				// A hand-drawn point or oval has no meaningful circularity;
+				// NaN reads as "not round" everywhere else, so it is forced
+				// to 1 here - a colony the operator added is a colony.
+				cc = getValue("Circ.");
+				if(isNaN(cc)) cc = 1;
+				roiCircs[a] = cc;
 				// Convex area of the selection, so a ring left in place after
 				// hand editing is still judged on the ground it covers.
 				roiPrints[a] = pxArea;
@@ -617,6 +623,8 @@ for(n = 0; n < list.length; n++){
 				}
 			}
 			run("Select None");
+			roiMerged = coiFlagMergedMass(roiAreas, roiCircs, meanCirc,
+			                              COI_SCALE_MEAN, mergedAbove);
 			cellNA   = coiFlagUnresolvedWells(roiAreas, roiMerged, roiCell,
 			                                  cells, maxMerged);
 			wellAreas = coiCellAreas(cols, rows, gap, border,
@@ -648,6 +656,8 @@ for(n = 0; n < list.length; n++){
 			nForced = naList.length + okList.length;
 
 			nRefused = coiSum(cellNA);
+			// Repaint, so a well forced either way looks like its verdict.
+			coiRecolourWells(roiCell, cellNA);
 
 			total       = countableTotal(cellCounts, cellNA);
 			manualDelta = total - autoTotal;

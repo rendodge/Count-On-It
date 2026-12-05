@@ -256,10 +256,24 @@ close();
 // rebuilt from the labels rather than from the original counts array, which no
 // longer lines up with the ROI manager.
 check("plus is one colony", coiCountFromLabel("+"), 1);
+// Written and read back by the same pair, so a label can always be turned
+// back into its count. Writing a STATUS symbol over a particle that still
+// counts is what made "force to count" return 0 - the outlines in a refused
+// well were relabelled "#", read back as nothing, and the count was gone.
+check("one colony writes +", coiCountLabel(1), "+");
+check("a clump writes (+n)", coiCountLabel(4), "(+4)");
+check("nothing writes -", coiCountLabel(0), "-");
+check("one round trips", coiCountFromLabel(coiCountLabel(1)), 1);
+check("a clump round trips", coiCountFromLabel(coiCountLabel(12)), 12);
+check("nothing round trips", coiCountFromLabel(coiCountLabel(0)), 0);
+
 check("clump of three", coiCountFromLabel("(+3)"), 3);
 check("clump of twelve", coiCountFromLabel("(+12)"), 12);
 check("rejected is none", coiCountFromLabel("-"), 0);
 check("rim reflection is none", coiCountFromLabel("~"), 0);
+// The old status label, kept as a check because a file written before this
+// fix will contain them and they must still read as nothing rather than throw.
+check("the old refused-well symbol is none", coiCountFromLabel("#"), 0);
 check("unnamed is none", coiCountFromLabel("0042-0123"), 0);
 check("empty is none", coiCountFromLabel(""), 0);
 check("malformed clump is none", coiCountFromLabel("(+abc)"), 0);

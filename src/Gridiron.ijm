@@ -65,7 +65,7 @@ coiRequireIJ(1.53);
 // Everything the advanced screen owns is read first, so that leaving it shut
 // keeps the stored values rather than zeroing them.
 gap         = coiRecallNum("grid.gap", 20);
-border      = coiRecallNum("grid.border", 40);
+border      = coiRecallNum("grid.border", 1);
 maxSize     = coiRecall("grid.maxsize", "Infinity");
 minCirc     = coiRecallNum("grid.mincirc", 0.5);
 maxAspect   = coiRecallNum("grid.maxaspect", 2.5);
@@ -136,7 +136,11 @@ advanced    = Dialog.getCheckbox();
 
 if(advanced){
 	Dialog.create("GRIDIRON - advanced");
-		Dialog.addMessage("Grid insets, shared with Croptactular:", 12);
+		// The border was 40 px when cropping was a separate tool and the frame
+		// could still hold plate rim. Step 2 crops to the array now, so there
+		// is nothing at the edge to inset away - 1 px is the grid line itself.
+		// The gap stays: growth BETWEEN wells belongs to neither of them.
+		Dialog.addMessage("Grid insets (px):", 12);
 		Dialog.addNumber("Gap:", gap);
 		Dialog.addToSameRow();
 		Dialog.addNumber("Border:", border);

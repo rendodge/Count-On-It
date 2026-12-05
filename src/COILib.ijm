@@ -304,10 +304,10 @@ function coiLineLength(x1, y1, x2, y2){
 
 function coiFlattenLine(x1, y1, x2, y2){
 	// The reference line laid flat and ALWAYS left-to-right, keeping its length.
-	// Croptactular treats the direction a line is drawn in as meaningful -
-	// drawing right-to-left is how you ask for a 180 flip - so the line left on
-	// screen after a rotation has to read as angle 0, or it asks for the same
-	// rotation again on the next poll and the image turns for ever.
+	// Gridiron's straighten step treats the direction a line is drawn in as
+	// meaningful - drawing right-to-left is how you ask for a 180 flip - so
+	// the line left on screen after a rotation has to read as angle 0, or it
+	// asks for the same rotation again and the image turns for ever.
 	//
 	// It is built from the LENGTH, not from x1 and x2. An earlier version
 	// returned (x1,y1)-(x2,y1), which for a vertical line (x1 == x2) is a
@@ -320,18 +320,6 @@ function coiFlattenLine(x1, y1, x2, y2){
 	if(len < 1) len = 1;
 	left = minOf(x1, x2);
 	return newArray(left, y1, left + len, y1);
-}
-
-function coiNormalizeAngle(a){
-	// NOTE: not used by Croptactular, where line direction is deliberately
-	// meaningful. Kept for the counters, which may want a levelling-only rule.
-	// Fold onto the nearest horizontal, so the direction the reference line was
-	// drawn in stops mattering. The same plate edge reads 1.7 deg left-to-right
-	// and 181.7 deg right-to-left; without this the second one turns the plate
-	// upside down.
-	if((a > 90) && (a < 270)) a = a - 180;
-	else if(a >= 270) a = a - 360;
-	return a;
 }
 
 
@@ -432,7 +420,7 @@ function coiDrawGrid(rows, cols, gap, border, colour){
 	//
 	// Does NOT clear the overlay first. Gridiron draws the grid on top of the
 	// pasted colour copy of the plate, and an Overlay.remove here would delete
-	// that copy; Croptactular clears it itself before calling.
+	// that copy; the caller clears it when it wants a clean slate.
 	getSelectionBounds(ox, oy, ow, oh);
 	run("Overlay Options...", "stroke=" + colour + " width=3 fill=none");
 

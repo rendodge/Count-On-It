@@ -150,10 +150,10 @@ The rectangle defaults to the **whole image**, since Croptactular has already
 straightened and cropped each plate — SPACE alone accepts it. A box you adjust
 carries to the next image.
 
-**Gap and border default to 20 and 40, from the same stored settings
-Croptactular's grid preview uses.** Both tools read `coi.grid.gap` and
-`coi.grid.border`, so the boxes you lined the wells up against in the cropper
-are the boxes that get counted here.
+**Gap 20, border 1.** The border was wide when cropping was a separate tool
+and the frame could still hold plate rim; step 2 crops to the array now, so
+1 px is just the grid line. The gap stays, because growth *between* wells
+belongs to neither of them.
 
 They decide what is counted, not just what is drawn: a particle must fall
 inside a drawn well rectangle, so growth in a gap or in the border belongs to

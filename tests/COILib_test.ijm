@@ -130,13 +130,6 @@ check("sum",  coiSum(n),  10);
 check("mean", coiMean(n), 2.5);
 
 // -- angles -------------------------------------------------------------------
-check("level line",      d2s(coiNormalizeAngle(coiLineAngle(0, 50, 100, 50)), 2), "0.00");
-check("tilt L->R",       d2s(coiNormalizeAngle(coiLineAngle(0, 53, 100, 50)), 2), "1.72");
-check("tilt R->L same",  d2s(coiNormalizeAngle(coiLineAngle(100, 50, 0, 53)), 2), "1.72");
-check("180 folds to 0",  d2s(coiNormalizeAngle(180), 2), "0.00");
-check("270 folds to -90", d2s(coiNormalizeAngle(270), 2), "-90.00");
-check("91 folds",        d2s(coiNormalizeAngle(91), 2), "-89.00");
-check("358.3 folds",     d2s(coiNormalizeAngle(358.3), 2), "-1.70");
 
 // Croptactular uses the raw 0-360 angle, so direction is meaningful: an edge
 // drawn right-to-left asks for a 180 flip.

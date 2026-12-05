@@ -64,7 +64,13 @@ coiRequireIJ(1.53);
 
 // Everything the advanced screen owns is read first, so that leaving it shut
 // keeps the stored values rather than zeroing them.
-gap         = coiRecallNum("grid.gap", 20);
+// A FRACTION of the array width now, not an absolute. A value of 1 or more is
+// a px figure stored by an older version; there is no width to convert it with
+// at this point, so it falls back to the default rather than being read as a
+// fraction and swallowing the plate.
+gapFrac     = coiRecallNum("grid.gap", 0.005);
+if(gapFrac >= 1) gapFrac = 0.005;
+gap         = 0;                    // px, derived once the array width is known
 border      = coiRecallNum("grid.border", 1);
 maxSize     = coiRecall("grid.maxsize", "Infinity");
 minCirc     = coiRecallNum("grid.mincirc", 0.5);
@@ -141,7 +147,7 @@ if(advanced){
 		// is nothing at the edge to inset away - 1 px is the grid line itself.
 		// The gap stays: growth BETWEEN wells belongs to neither of them.
 		Dialog.addMessage("Grid insets (px):", 12);
-		Dialog.addNumber("Gap:", gap);
+		Dialog.addNumber("Gap (fraction of width):", gapFrac);
 		Dialog.addToSameRow();
 		Dialog.addNumber("Border:", border);
 
@@ -172,7 +178,7 @@ if(advanced){
 
 	clumpPick   = Dialog.getChoice();
 	maxSize     = String.trim(Dialog.getString());
-	gap         = Dialog.getNumber();
+	gapFrac     = Dialog.getNumber();
 	border      = Dialog.getNumber();
 	minCirc     = Dialog.getNumber();
 	maxAspect   = Dialog.getNumber();
@@ -197,7 +203,7 @@ coiPrefSet("grid.maxsize", maxSize);
 coiPrefSet("grid.suffix", suffix);
 coiPrefSet("grid.rows", rows);
 coiPrefSet("grid.cols", cols);
-coiPrefSet("grid.gap", gap);
+coiPrefSet("grid.gap", gapFrac);
 coiPrefSet("grid.border", border);
 coiPrefSet("grid.minsize", minSize);
 coiPrefSet("grid.mincirc", minCirc);
@@ -356,6 +362,7 @@ for(n = 0; n < list.length; n++){
 		// rather than 0,0. Every coordinate below is in the margined frame.
 		getDimensions(gw, gh, gch, gsl, gfr);
 		gridW = gw;  gridH = gh;
+		gap   = coiGapPixels(gapFrac, gridW);
 		gridX = coiAddLabelMargin();
 		gridY = gridX;
 
@@ -875,6 +882,9 @@ function gridPanel(label){
 			getSelectionBounds(bx, by, bw, bh);
 			moved = 1 - coiSameBox(bx, by, bw, bh, shownX, shownY, shownW, shownH);
 			if(moved == 1){
+				// Scaled to the box being drawn, since the crop has not
+				// happened yet and the array width is whatever is in it.
+				gap = coiGapPixels(gapFrac, bw);
 				Overlay.remove;
 				coiDrawGrid(rows, cols, gap, border, "cyan");
 				coiDrawWellLabels(rows, cols, bx, by, bw, bh);

@@ -162,10 +162,14 @@ The rectangle defaults to the **whole image**, since Croptactular has already
 straightened and cropped each plate — SPACE alone accepts it. A box you adjust
 carries to the next image.
 
-**Gap 20, border 1.** The border was wide when cropping was a separate tool
-and the frame could still hold plate rim; step 2 crops to the array now, so
-1 px is just the grid line. The gap stays, because growth *between* wells
-belongs to neither of them.
+**Gap 0.005, border 1 px.** The gap is a *fraction of the array width*, not an
+absolute: a plate photographed closer has the same gap as a proportion and a
+quite different one in pixels, so a fixed figure is right only for the plate it
+was set on. At a 3000 px array, 0.005 is 15 px.
+
+The border was wide when cropping was a separate tool and the frame could still
+hold plate rim; step 2 crops to the array now, so 1 px is just the grid line.
+The gap stays, because growth *between* wells belongs to neither of them.
 
 They decide what is counted, not just what is drawn: a particle must fall
 inside a drawn well rectangle, so growth in a gap or in the border belongs to

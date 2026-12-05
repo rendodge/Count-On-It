@@ -436,6 +436,18 @@ function coiDrawGrid(rows, cols, gap, border, colour){
 	return newArray(ox, oy, ow, oh);
 }
 
+function coiGapPixels(fraction, width){
+	// The gap between wells, as a fraction of the array's width rather than an
+	// absolute. A plate photographed closer, or scanned at a different size,
+	// has the same gap as a PROPORTION and a quite different one in pixels -
+	// so a fixed figure was wrong for every plate but the one it was set on.
+	if(fraction <= 0) return 0;
+	if(width <= 0) return 0;
+	g = round(fraction * width);
+	if(g < 0) g = 0;
+	return g;
+}
+
 function coiSameBox(ax, ay, aw, ah, bx, by, bw, bh){
 	// Are two rectangles the same? Used to tell whether the grid preview on
 	// screen was drawn round the selection as it stands now - a step cannot

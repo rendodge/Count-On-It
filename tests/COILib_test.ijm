@@ -386,6 +386,17 @@ check("far cell rect width", r11[2], 25);
 tile = coiCellRect(1, 1, 2, 2, 0, 0, 0, 0, 100, 100);
 check("no insets tiles the frame", "" + tile[0] + "," + tile[2], "50,50");
 
+// -- the gap as a fraction of the array ---------------------------------------
+// A plate photographed closer has the same gap as a PROPORTION and a quite
+// different one in pixels, so a fixed figure was right only for the plate it
+// was set on.
+check("half a percent of 3000", coiGapPixels(0.005, 3000), 15);
+check("and of a smaller frame", coiGapPixels(0.005, 1200), 6);
+check("rounded, not truncated", coiGapPixels(0.005, 2500), 13);
+check("zero fraction means no gap", coiGapPixels(0, 3000), 0);
+check("a negative fraction means no gap", coiGapPixels(-0.1, 3000), 0);
+check("no width means no gap", coiGapPixels(0.005, 0), 0);
+
 // -- has this box already been previewed? -------------------------------------
 // The grid preview cannot follow the drag, because the macro is paused while
 // the panel is up. So instead the step refuses to ACCEPT a box it has not

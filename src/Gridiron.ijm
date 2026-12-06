@@ -224,11 +224,17 @@ coiPrefSet("grid.longedge", longEdge);
 coiPrefSet("grid.bysize", sizeByEye);
 coiPrefSet("grid.manual", allowManual);
 
-// A particle smaller than this multiple of a typical colony is ONE colony,
-// round or not. Division is for blobs plainly holding several. Not a dialog
-// field: with a sound scale there is nothing to tune here, and every extra
-// dial is another thing to set wrong.
+// Shape decides before size: see coiCountColonies. A particle that is NOT
+// round is one colony below SPLIT_ABOVE times a typical colony; a ROUND one
+// is one colony right up to ROUND_SPLIT, because colonies vary in size and a
+// merged pair is rarely round.
+//
+// SPLIT_ABOVE stays at 1.5: a NON-round blob half again the size of a colony
+// really is likely to be two that merged, and raising it would undercount
+// exactly the clumps the estimator exists for. The fault was never this
+// number - it was applying it to round particles as well.
 SPLIT_ABOVE = 1.5;
+ROUND_SPLIT = 4.0;
 // The binary smoothing is scaled against these. SMOOTH_REF is the colony size
 // the stated Open iterations and BLUR_AT_REF belong to; at SMOOTH_FLOOR there
 // is no smoothing at all, because at that size there is no colony left after
@@ -505,8 +511,8 @@ for(n = 0; n < list.length; n++){
 			// The whole plate at once - the same call Circus makes, so the two
 			// tools cannot drift apart.
 			kept   = coiCountColonies(keptAreas, keptCircs, keptAsp,
-			                          meanCirc, maxAspect, minSize, SPLIT_ABOVE,
-			                          localScale);
+			                          meanCirc, maxAspect, minSize,
+			                          SPLIT_ABOVE, ROUND_SPLIT, localScale);
 			counts = coiScatterWhereZero(kept, rejected);
 
 			ones       = newArray(nResults);

@@ -293,10 +293,18 @@ nothing, and nothing smaller can contribute to the colony *scale*.
 **The scale is the median area of the round colonies** at or above that size —
 median, not mean, so a minority of junk cannot move it. Everything else follows:
 
-- a particle **below 1.5× the scale is one colony**, round or not;
-- a particle above that is divided by the scale to estimate how many it holds;
+- **shape decides before size.** A particle round enough to be a colony stays
+  one colony until it is 4× the scale, because colonies vary in size and two
+  that have merged are rarely round;
+- a particle that is **not** round is one colony below 1.5× the scale, and is
+  divided above that;
 - with nothing round enough to measure, **nothing is divided** — every particle
   big enough to be a colony counts as exactly one.
+
+Why shape comes first: area goes as the *square* of diameter, so a colony only
+a quarter wider than the median is already 1.6× its area. Judged on size alone
+that was reported as **two** — red `(+2)` on plainly single colonies, while
+merged pairs the watershed had split read correctly as 1 + 1.
 
 Both halves matter. Six test plates failed because the old rule inferred
 everything from the particles it was given and had no notion of what a colony

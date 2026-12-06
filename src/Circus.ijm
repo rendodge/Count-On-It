@@ -149,9 +149,17 @@ if(advanced){
 clumpMode = "typical";
 if(startsWith(clumpPick, "same part")) clumpMode = "local";
 
-// A particle below this multiple of a typical colony is ONE colony, round or
-// not, rather than being divided. See coiCountColonies.
+// Shape decides before size: see coiCountColonies. A particle that is NOT
+// round is one colony below SPLIT_ABOVE times a typical colony; a ROUND one
+// is one colony right up to ROUND_SPLIT, because colonies vary in size and a
+// merged pair is rarely round.
+//
+// SPLIT_ABOVE stays at 1.5: a NON-round blob half again the size of a colony
+// really is likely to be two that merged, and raising it would undercount
+// exactly the clumps the estimator exists for. The fault was never this
+// number - it was applying it to round particles as well.
 SPLIT_ABOVE = 1.5;
+ROUND_SPLIT = 4.0;
 
 coiPrefSet("circus.source", source);
 coiPrefSet("circus.minsize", minSize);
@@ -398,14 +406,14 @@ for(n = 0; n < list.length; n++){
 				kept = coiCountColonies(coiKeepWhereZero(areas, streaks),
 				                        coiKeepWhereZero(circs, streaks),
 				                        coiKeepWhereZero(aspects, streaks),
-				                        meanCirc, maxAspect, minSize, SPLIT_ABOVE,
+				                        meanCirc, maxAspect, minSize, SPLIT_ABOVE, ROUND_SPLIT,
 				                        coiKeepWhereZero(localScale, streaks));
 				// Back into their original positions, so the labels line up
 				// with the ROI manager.
 				counts = coiScatterWhereZero(kept, streaks);
 			} else {
 				counts = coiCountColonies(areas, circs, aspects, meanCirc, maxAspect,
-				                          minSize, SPLIT_ABOVE, localScale);
+				                          minSize, SPLIT_ABOVE, ROUND_SPLIT, localScale);
 			}
 			nStreaks = coiSum(streaks);
 			total   = coiSum(counts);

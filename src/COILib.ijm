@@ -1118,7 +1118,7 @@ var COI_SCALE_MAX  = 0;   // largest of them
 // the operator's statement of what a colony is, not something inferred.
 
 function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect,
-                          minColonyArea, splitAbove, localScales){
+                          minColonyArea, splitAbove, roundSplit, localScales){
 	out = newArray(areas.length);          // zeros
 	COI_SCALE_N = 0; COI_SCALE_MIN = 0; COI_SCALE_MEAN = 0; COI_SCALE_MAX = 0;
 	if(areas.length == 0) return out;
@@ -1149,6 +1149,7 @@ function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect,
 		scale = 0;
 	}
 	if(splitAbove < 1) splitAbove = 1;
+	if(roundSplit < splitAbove) roundSplit = splitAbove;
 
 	for(i = 0; i < areas.length; i++){
 		if(areas[i] < minColonyArea){ out[i] = 0; continue; }   // not a colony
@@ -1160,8 +1161,24 @@ function coiCountColonies(areas, circs, aspects, minMeanCirc, maxAspect,
 		}
 		if(s <= 0){ out[i] = 1; continue; }                     // no scale: one
 
-		if(areas[i] < splitAbove * s){
-			out[i] = 1;                    // one colony, round or not
+		// SHAPE decides first, then size.
+		//
+		// A ROUND particle is one colony until it is very much larger than
+		// one, because colonies vary in size and two that have merged are
+		// rarely round. Area goes as the SQUARE of diameter, so a colony only
+		// a quarter wider than the median is already 1.6x its area - which,
+		// under a flat 1.5x rule with rounding, was reported as TWO. That is
+		// what put red (+2) on plainly single colonies while merged pairs the
+		// watershed had split read correctly as 1 + 1.
+		//
+		// A particle that is NOT round is judged on size alone, since that is
+		// what a clump looks like.
+		bar = splitAbove;
+		if(circs[i] >= minMeanCirc) bar = roundSplit;
+		if(bar < 1) bar = 1;
+
+		if(areas[i] < bar * s){
+			out[i] = 1;
 		} else {
 			out[i] = round(areas[i] / s);
 			if(out[i] < 1) out[i] = 1;

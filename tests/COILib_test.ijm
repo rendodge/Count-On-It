@@ -331,7 +331,7 @@ gs = newArray(1, 1, 1, 1, 1, 1, 1, 1);
 // One scale for the whole plate is median(100,100,100,400,400,400) = 250.
 //   left clump  300 / 250 -> 300 < 1.5*250, so 1   (should be 3)
 //   right clump 1200 / 250 = 5                     (should be 3)
-whole = coiCountColonies(ga, gc, gs, 0.85, 9, 50, 1.5, newArray(0));
+whole = coiCountColonies(ga, gc, gs, 0.85, 9, 50, 1.5, 4.0, newArray(0));
 check("one plate-wide scale undercounts the small side", whole[3], 1);
 check("one plate-wide scale overcounts the large side", whole[7], 5);
 
@@ -340,7 +340,7 @@ local = coiLocalColonyAreas(ga, gc, gx, gy, 0.85, 50, 2, 2, 2, 0, 0, 1000, 500);
 check("local scale on the small side", local[3], 100);
 check("local scale on the large side", local[7], 400);
 
-near = coiCountColonies(ga, gc, gs, 0.85, 9, 50, 1.5, local);
+near = coiCountColonies(ga, gc, gs, 0.85, 9, 50, 1.5, 4.0, local);
 check("local scale counts the small clump", near[3], 3);
 check("local scale counts the large clump", near[7], 3);
 
@@ -687,16 +687,16 @@ check("well-local scale, right well", wells[7], 400);
 // fragments passed the roundness test and defined what "one colony" meant.
 // The counter cannot tell a fragment from a colony, so it reports how thin the
 // evidence was and leaves the judgement to the operator.
-sc = coiCountColonies(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1), 0.85, 2.5, "large", true, newArray(0));
+sc = coiCountColonies(newArray(100,100,100,900), newArray(0.9,0.9,0.9,0.3), newArray(1,1,1,1), 0.85, 2.5, 50, 1.5, 4.0, newArray(0));
 check("scale particle count reported", COI_SCALE_N, 3);
 check("scale mean area reported", COI_SCALE_MEAN, 100);
 check("scale min area reported", COI_SCALE_MIN, 100);
 check("scale max area reported", COI_SCALE_MAX, 100);
 
-sc = coiCountColonies(newArray(500,900), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5, "large", true, newArray(0));
+sc = coiCountColonies(newArray(500,900), newArray(0.9,0.3), newArray(1,1), 0.85, 2.5, 50, 1.5, 4.0, newArray(0));
 check("thin scale is visible", COI_SCALE_N, 1);
 
-sc = coiCountColonies(newArray(300,400), newArray(0.2,0.3), newArray(1,1), 0.85, 2.5, "large", true, newArray(0));
+sc = coiCountColonies(newArray(300,400), newArray(0.2,0.3), newArray(1,1), 0.85, 2.5, 50, 1.5, 4.0, newArray(0));
 check("no scale at all", COI_SCALE_N, 0);
 
 // -- reflections off the plate rim --------------------------------------------
@@ -798,7 +798,8 @@ close();
 //                    minColonyArea, splitAbove, localScales)
 
 function counted(areas, circs, aspects, minArea){
-	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, minArea, 1.5, newArray(0));
+	c = coiCountColonies(areas, circs, aspects, 0.85, 2.5, minArea, 1.5, 4.0,
+	                     newArray(0));
 	return String.join(c, ",");
 }
 
@@ -827,7 +828,7 @@ rimA = newArray( 20, 20, 20, 20, 20,  600, 650, 700, 620,  660, 2400);
 // Leading zeros required: IJ1 does not accept ".95" as a number.
 rimC = newArray(0.95,0.95,0.95,0.95,0.95, 0.9, 0.9, 0.9, 0.9, 0.80, 0.35);
 rimS = newArray(  1,  1,  1,  1,  1,    1,   1,   1,   1,    1,    1);
-rim  = coiCountColonies(rimA, rimC, rimS, 0.85, 2.5, 300, 1.5, newArray(0));
+rim  = coiCountColonies(rimA, rimC, rimS, 0.85, 2.5, 300, 1.5, 4.0, newArray(0));
 // Summed, not concatenated: "" + a + b + c is added NUMERICALLY by IJ1.
 specks = rim[0] + rim[1] + rim[2] + rim[3] + rim[4];
 check("plate-rim specks are not colonies", specks, 0);
@@ -839,6 +840,30 @@ check("a round colony counts one", rim[5], 1);
 check("a slightly oval colony is still ONE colony", rim[9], 1);
 // 2400 is 3.8x a colony, which IS worth dividing.
 check("a real clump is still divided", rim[10], 4);
+
+// SHAPE DECIDES BEFORE SIZE, which is the fix for red (+2) on plainly single
+// colonies. Area goes as the SQUARE of diameter, so a colony a quarter wider
+// than the median is already 1.6x its area - and under the old flat 1.5x rule
+// with rounding that was reported as TWO.
+//
+// Scale 600. A round colony of 960 is 1.6x by area, 1.26x across.
+shapeA = newArray(600, 600, 600,  960,  960, 2400);
+shapeC = newArray(0.9, 0.9, 0.9, 0.92,  0.4,  0.4);
+shapeS = newArray(  1,   1,   1,    1,    1,    1);
+shape  = coiCountColonies(shapeA, shapeC, shapeS, 0.85, 2.5, 300, 1.5, 4.0,
+                          newArray(0));
+check("a round colony half again as big is still ONE", shape[3], 1);
+// SPLIT_ABOVE stays 1.5. A non-round blob half again a colony's size really
+// is likely to be two merged, and raising the bar to spare round colonies
+// would have undercut exactly the clumps the estimator exists for.
+// The same area, NOT round, is a clump and is divided.
+check("the same size not round is divided", shape[4], 2);
+// A round particle does divide eventually - past ROUND_SPLIT.
+check("a round one four times over does divide", shape[5], 4);
+// The old rule, for the record: a flat 1.5 bar reported the round one as 2.
+oldWay = coiCountColonies(shapeA, shapeC, shapeS, 0.85, 2.5, 300, 1.5, 1.5,
+                          newArray(0));
+check("the old flat bar called it two", oldWay[3], 2);
 
 // The median is what makes that hold. A mean over the same four colonies plus
 // one merged pair is dragged upward; the median is not.
@@ -870,16 +895,16 @@ check("exactly at minMeanCirc counts as one",
 
 // Zero areas would divide by zero; guarded so the result stays finite.
 zeroed = coiCountColonies(newArray(0,0), newArray(0.9,0.3), newArray(1,1),
-                          0.85, 2.5, 0, 1.5, newArray(0));
+                          0.85, 2.5, 0, 1.5, 4.0, newArray(0));
 check("zero areas stay finite", isNaN(zeroed[1]), 0);
 
 empty = newArray(0);        // genuinely empty: length 0
-emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5, 300, 1.5, empty);
+emptyOut = coiCountColonies(empty, empty, empty, 0.85, 2.5, 300, 1.5, 4.0, empty);
 check("empty input", emptyOut.length, 0);
 
 // A per-particle scale overrides the plate one.
 scaled = coiCountColonies(newArray(600, 2000), newArray(0.9, 0.3), newArray(1,1),
-                          0.85, 2.5, 300, 1.5, newArray(600, 500));
+                          0.85, 2.5, 300, 1.5, 4.0, newArray(600, 500));
 check("a local scale is used where given", scaled[1], 4);   // 2000/500
 
 // -- the control panel ---------------------------------------------------------

@@ -622,7 +622,7 @@ for(n = 0; n < list.length; n++){
 			// N/A back into a count, but there was no way to go the other way
 			// - to say "whatever the rules make of this well, I cannot count
 			// it". Named the way the receipt and the results file name wells.
-			coiPanelLegend();
+			coiPanelLegend("outside every well", true);
 			Dialog.addString("Force to N/A (e.g. B9 C3):", "", 18);
 			Dialog.addString("Force to count:", "", 18);
 			Dialog.show();
@@ -779,7 +779,7 @@ for(n = 0; n < list.length; n++){
 		    d2s(COI_SCALE_MEAN, 0) + ".\n" +
 		    nRefused + " well(s) N/A; " + nOutside + " particle(s) outside a well.\n" +
 		    forcedLine(nForced, badLabels) + thinnest);
-		coiPanelLegend();
+		coiPanelLegend("outside every well", true);
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
 		Dialog.show();

@@ -756,10 +756,16 @@ function coiLogoTail(){
 	return "><(((" + deg + ">        <" + deg + ")))><";
 }
 
-function coiPanelLegend(){
+function coiPanelLegend(magentaMeaning, hasRefused){
 	// What the colours on the receipt mean, each line written in its own
 	// colour. One Dialog.addMessage per line, because a message carries a
-	// single colour.
+	// single colour. Messages are not fields, so a conditional one does not
+	// disturb the retrieval order.
+	//
+	// Parameterised rather than fixed, because the same magenta means
+	// different things in the two tools - "outside every well" has no meaning
+	// on a round plate, and only Gridiron refuses a well as N/A. A legend
+	// listing a colour the tool never draws is worse than a shorter one.
 	//
 	// The hues are DARKENED versions of the overlay colours - pure yellow and
 	// pure cyan are unreadable as text on a light dialog. They are the same
@@ -768,8 +774,10 @@ function coiPanelLegend(){
 	Dialog.addMessage("+        one colony",            12, "#8A6400");
 	Dialog.addMessage("(+n)     a clump counted as n",  12, "#A32D2D");
 	Dialog.addMessage("-        too small or too thin", 12, "#0F6E56");
-	Dialog.addMessage("~        outside every well",    12, "#993556");
-	Dialog.addMessage("N/A      not countable",         12, "#9A5B00");
+	Dialog.addMessage("~        " + magentaMeaning,     12, "#993556");
+	if(hasRefused){
+		Dialog.addMessage("N/A      not countable",     12, "#9A5B00");
+	}
 	Dialog.addMessage("+        added by hand",         12, "#3B6D11");
 }
 

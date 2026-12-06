@@ -88,7 +88,7 @@ is rebuilt from what is in the ROI Manager when you press OK.
 | red `(+n)` | a clump the counter estimated as *n* colonies |
 | cyan `-` | a particle rejected as too small or too elongated |
 | magenta `~` | discarded — a reflection off the plate rim (Circus), or in no well at all (Gridiron) |
-| orange | in a well refused as N/A — keeps its own `+` or `(+n)` label |
+| orange | in a well refused as N/A — Gridiron only; keeps its own `+` or `(+n)` label |
 | green `+` | added by hand |
 
 **Settings** are remembered while Fiji stays open and go back to the built-in
@@ -187,7 +187,9 @@ afterwards, and the receipt is drawn straight onto the original. A copy is
 unavoidable either way — what matters is which one survives.
 
 Steps 5 and 6 carry a **colour legend**, each line written in the colour it
-describes. The hues are darkened versions of the overlay colours — pure yellow
+describes. It lists only what the tool actually draws: Circus has no wells, so
+no `N/A` and no orange, and its magenta means a reflection off the rim rather
+than growth outside a well. The hues are darkened versions of the overlay colours — pure yellow
 and pure cyan are unreadable as text on a light dialog — but they are the same
 hues in the same order. Every step names the **tool** it has already selected
 for you.

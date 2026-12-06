@@ -455,7 +455,7 @@ for(n = 0; n < list.length; n++){
 			    "That order matters: selecting an outline replaces\n" +
 			    "the multi-point selection, so points added before\n" +
 			    "a deletion are lost.");
-			coiPanelLegend();
+			coiPanelLegend("a reflection off the rim", false);
 			Dialog.show();
 
 			// Points left on the image become colonies, drawn at the size the
@@ -504,7 +504,7 @@ for(n = 0; n < list.length; n++){
 		    nStreaks + " discarded as reflections off the rim.\n \n" +
 		    "A total resting on one or two round colonies is\n" +
 		    "worth a second look.");
-		coiPanelLegend();
+		coiPanelLegend("a reflection off the rim", false);
 		Dialog.addChoice("Next:", newArray("Continue", "Redo this image", "Save and exit"));
 		Dialog.addString("Notes:", notes, 24);
 		Dialog.show();

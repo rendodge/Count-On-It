@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>COUNT ON-IT — Installation and Use</title>
+<style>
+@page { size: letter; margin: 18mm 16mm 16mm 16mm; }
+
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body {
+  font: 10.5pt/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: #26251F;
+  margin: 0;
+}
+
+h1 { font-size: 23pt; margin: 0 0 2pt; letter-spacing: -0.4pt; }
+h2 {
+  font-size: 14pt; margin: 22pt 0 7pt;
+  padding-bottom: 3pt; border-bottom: 1.5pt solid #0F6E56;
+  color: #0F6E56; break-after: avoid;
+}
+h3 { font-size: 11pt; margin: 14pt 0 4pt; color: #26251F; break-after: avoid; }
+p  { margin: 0 0 7pt; }
+ul, ol { margin: 0 0 8pt; padding-left: 20pt; }
+li { margin-bottom: 3pt; }
+
+.lede { color: #5F5E5A; font-size: 11pt; margin-bottom: 2pt; }
+.fish { font-family: "SF Mono", Menlo, monospace; color: #0F6E56; letter-spacing: 0.5pt; }
+
+code, kbd, .mono { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 9pt; }
+kbd {
+  border: 0.6pt solid #BFBDB4; border-bottom-width: 1.6pt; border-radius: 3pt;
+  padding: 0.5pt 4pt; background: #FAF9F6; white-space: nowrap;
+}
+pre {
+  font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 8.8pt; line-height: 1.45;
+  background: #F6F5F0; border-left: 2.5pt solid #0F6E56;
+  padding: 7pt 9pt; margin: 0 0 9pt; white-space: pre-wrap; break-inside: avoid;
+}
+
+table { border-collapse: collapse; width: 100%; margin: 0 0 10pt; font-size: 9.5pt; break-inside: avoid; }
+th, td { text-align: left; vertical-align: top; padding: 4pt 7pt 4pt 0; border-bottom: 0.5pt solid #DEDCD3; }
+th { color: #5F5E5A; font-weight: 600; border-bottom: 1pt solid #BFBDB4; }
+td.n { white-space: nowrap; }
+
+.step { break-inside: avoid; margin-bottom: 9pt; }
+.step h3 { margin-top: 0; }
+.step h3 span.num {
+  display: inline-block; width: 15pt; height: 15pt; line-height: 15pt;
+  text-align: center; border-radius: 50%;
+  background: #0F6E56; color: #fff; font-size: 9pt; margin-right: 5pt;
+}
+
+.note {
+  background: #FFF6E5; border-left: 2.5pt solid #A37200;
+  padding: 7pt 9pt; margin: 0 0 10pt; break-inside: avoid;
+}
+.note strong { color: #7A5600; }
+
+.qs { border: 1pt solid #0F6E56; border-radius: 4pt; padding: 10pt 12pt 4pt; margin-bottom: 12pt; }
+.qs h2 { margin-top: 0; }
+.qs ol { padding-left: 16pt; }
+.qs ol > li { margin-bottom: 6pt; }
+
+.sw { display: inline-block; width: 8pt; height: 8pt; border: 0.5pt solid #8A8880; vertical-align: -0.5pt; margin-right: 4pt; }
+
+footer { margin-top: 20pt; padding-top: 6pt; border-top: 0.5pt solid #DEDCD3; font-size: 8.5pt; color: #8A8880; }
+.pagebreak { break-before: page; }
+</style>
+</head>
+<body>
+
+<h1>COUNT ON-IT</h1>
+<p class="lede">Colony counting for Fiji — installation and use. Version 3.0.0<br>
+Ren Dodge, Ludington Lab</p>
+<p class="fish">&gt;&lt;((( &deg;&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;&deg; )))&gt;&lt;</p>
+
+<div class="qs">
+<h2>Quick start — installing</h2>
+<p>Five minutes, no build step, no dependencies beyond Fiji itself.</p>
+<ol>
+<li><strong>Get Fiji.</strong> Download from <span class="mono">fiji.sc</span> and drag it to Applications
+(macOS) or unzip it anywhere (Windows, Linux). <strong>ImageJ 1.53 or newer</strong> is required; current
+Fiji ships 1.54p. The tools check the version on startup and say so plainly rather than failing part
+way through a plate.</li>
+
+<li><strong>Find the plugins folder.</strong>
+<pre>macOS     /Applications/Fiji.app/plugins/
+Windows   C:\Program Files\Fiji.app\plugins\
+Linux     ~/Fiji.app/plugins/</pre>
+On macOS, Fiji.app is a bundle — right-click it and choose <em>Show Package Contents</em> to get inside.</li>
+
+<li><strong>Make a folder called <span class="mono">Count-On-It</span></strong> inside <span class="mono">plugins/</span>
+and copy the two macro files into it:
+<pre>Fiji.app/plugins/Count-On-It/
+    Circus.ijm
+    Gridiron.ijm</pre>
+The folder name becomes the menu name, and each file name becomes a menu entry. Nothing else is needed —
+no configuration file, no restart of anything but Fiji.</li>
+
+<li><strong>Load them.</strong> Start Fiji, or if it is already running choose
+<strong>Help&nbsp;&#9656;&nbsp;Refresh&nbsp;Menus</strong>.</li>
+
+<li><strong>Check it worked.</strong> <strong>Plugins&nbsp;&#9656;&nbsp;Count-On-It</strong> should now list
+<em>Circus</em> and <em>Gridiron</em>. Click one; the setup screen opens. That is the whole installation.</li>
+</ol>
+<p style="margin-bottom:8pt"><strong>Updating later</strong> is the same copy over the top, then
+<em>Refresh Menus</em>. Settings are remembered while Fiji stays open and return to the built-in defaults
+when it is relaunched, so an update never leaves you with stale values.</p>
+</div>
+
+<h2>Which tool</h2>
+<table>
+<tr><th style="width:4.5em">Tool</th><th>Use it for</th><th>Reports</th></tr>
+<tr><td class="n"><strong>Circus</strong></td><td>Colonies on a round plate — a standard 88&nbsp;mm petri dish</td><td>one number per plate</td></tr>
+<tr><td class="n"><strong>Gridiron</strong></td><td>Colonies arrayed in a rectangular grid of wells or spots, up to 16&nbsp;rows &times; 26&nbsp;columns</td><td>one number <strong>per well</strong></td></tr>
+</table>
+<p>Straightening and cropping are steps 1 and 2 of Gridiron. There is no separate crop tool —
+Croptactular is retired.</p>
+
+<h3>Before you photograph</h3>
+<ul>
+<li>Fill the frame with the plate or the array. Both tools crop, but detail you did not capture cannot be recovered.</li>
+<li>Even lighting matters more than resolution. A gradient across the plate makes one threshold wrong at one end.</li>
+<li>Shoot every plate in a batch the same way. Settings carry from plate to plate, and that is only a help if the plates match.</li>
+<li>Do not resize or sharpen beforehand. The tools work from the original and derive their own pixel settings from the colony size you give them.</li>
+</ul>
+
+<h2 class="pagebreak">Running Gridiron</h2>
+
+<h3>Setup — two screens</h3>
+<p>The first screen holds what changes between batches and is ten rows, so the OK button stays visible on a
+laptop display:</p>
+<table>
+<tr><th style="width:11em">Field</th><th>Default</th><th>What it does</th></tr>
+<tr><td class="n">Source</td><td>Batch entire folder</td><td>Whole folder, or one image</td></tr>
+<tr><td class="n">Images from / Receipts to</td><td>&mdash;</td><td>Input folder and where receipts and CSVs are written</td></tr>
+<tr><td class="n">Rows &times; Columns</td><td>8 &times; 12</td><td>The array. Rows are lettered A&ndash;P, columns numbered</td></tr>
+<tr><td class="n">Smallest colony (px area)</td><td>300</td><td><strong>The setting that matters most.</strong> See below</td></tr>
+<tr><td class="n">set it by drawing</td><td>on</td><td>Offers step 3 on every plate so you can measure it instead of typing it</td></tr>
+<tr><td class="n">Channel</td><td>grays</td><td>Which channel to threshold</td></tr>
+<tr><td class="n">Method</td><td>watershed</td><td><em>watershed</em> splits touching colonies; <em>puddle</em> erodes speckle away and reinflates what survives, then takes a second threshold</td></tr>
+<tr><td class="n">Receipt suffix</td><td>-COI-Receipt</td><td>Appended to each image name</td></tr>
+<tr><td class="n">Pause on each plate</td><td>on</td><td>Off runs the batch through without stopping to correct</td></tr>
+<tr><td class="n">Change the advanced settings</td><td>off</td><td>Tick to get the second screen</td></tr>
+</table>
+<p>Everything on the second screen keeps its remembered value unless you tick that box, so a normal run
+is one screen.</p>
+
+<h3>The screen is laid out for you</h3>
+<p>The plate sits on the left at 70% of the screen width, centred vertically. The control panel, the
+Threshold window and the ROI Manager go down the right-hand column, so nothing you operate covers the
+plate you are reading. Move one and it stays where you put it for the rest of that batch.</p>
+
+<h3>The six steps</h3>
+<p>Gridiron runs from <strong>one control panel</strong> in a fixed position and at a fixed size, carrying the
+instructions for the step you are on. <kbd>OK</kbd> or <kbd>Enter</kbd> advances it. The panel does not block,
+so the image, the Threshold window and the ROI Manager all stay usable while it is up.</p>
+
+<div class="step">
+<h3><span class="num">1</span>Straighten the plate</h3>
+<p>Draw a line along an edge that should be horizontal. The image <strong>turns as you release the mouse</strong>,
+so draw <em>left to right</em>. Drawing the same edge right-to-left flips it 180&deg; — the quick way to right an
+upside-down photograph. An already-level line, or no line at all, turns nothing, so <kbd>SPACE</kbd> alone
+skips the step.</p>
+</div>
+
+<div class="step">
+<h3><span class="num">2</span>Put the grid on the array</h3>
+<p>Drag a rectangle around the array. The grid redraws over it every time you release the mouse, so you can
+nudge the box until the cells sit on the wells. It defaults to the <strong>whole image</strong>, so on a plate
+already filling the frame <kbd>SPACE</kbd> alone accepts it. A box you adjust carries to the next image.</p>
+<p>The image is then cropped to that rectangle, and a black margin is added with the row letters down the
+left and the column numbers across the top — so the wells can be named while you are still working on the
+plate. Those are the labels you type at step 5.</p>
+</div>
+
+<div class="step">
+<h3><span class="num">3</span>Define the smallest colony</h3>
+<p>Offered on <strong>every plate</strong>. <kbd>OK</kbd> or <kbd>Enter</kbd> keeps the current figure; or drag an
+oval over the smallest thing you would call a colony on <em>this</em> plate and it is measured directly.
+Colony size varies plate to plate as much as it does across one, so a batch mixing a sparse plate with a
+confluent one should not share a figure measured on whichever came first.</p>
+</div>
+
+<div class="step">
+<h3><span class="num">4</span>Set the threshold</h3>
+<p>Use the Threshold window until the colonies are red and the agar is not. The setting carries to the next
+plate. With <em>puddle</em> selected there is a second threshold after the erode-and-reinflate pass; touching
+colonies read as one blob there, by design.</p>
+</div>
+
+<div class="step">
+<h3><span class="num">5</span>Correct it by hand</h3>
+<p><strong>Remove outlines first, then add points.</strong> Selecting an outline to delete it replaces the
+multi-point selection, so any points added beforehand are lost.</p>
+<ul>
+<li><strong>To remove</strong> a false colony: click its outline, or its row in the ROI Manager, and press
+<kbd>Delete</kbd> there.</li>
+<li><strong>To add</strong> one the tool missed: mark it with the <strong>multi-point tool</strong>, already
+selected for you. Added colonies are drawn green.</li>
+</ul>
+<p>The total is rebuilt from what is in the ROI Manager when you press OK.</p>
+<p>Two fields on this step overrule a verdict outright: <strong>Force to N/A</strong> and
+<strong>Force to count</strong>. Type well labels the way the receipt names them — <span class="mono">B9 C3</span>,
+commas or spaces, case ignored. They are applied after everything else, so your word is final, and the
+results file records which wells you overruled in its <span class="mono">override</span> column rather than
+folding them in silently. A label that is not a well on this grid is dropped <strong>and reported</strong> on
+the next screen.</p>
+</div>
+
+<div class="step">
+<h3><span class="num">6</span>Check it, then choose</h3>
+<p><em>Continue</em> to the next plate, <em>Redo this image</em> to start it over, or <em>Save and exit</em>.
+Anything typed in <strong>Notes</strong> is printed on the receipt band, bottom right, as well as going into
+the results file. A note too long to fit beside the filename is truncated with an ellipsis on the image; the
+full text is in the CSV either way.</p>
+<p>This screen names the <strong>thinnest well</strong> on the plate — the one whose count rests on the fewest
+round colonies. That is the one worth a second look.</p>
+</div>
+
+<div class="note">
+<p style="margin:0"><strong>Steps 1 and 2 commit on <kbd>SPACE</kbd>, not Enter</strong>, and are the only two
+without the control panel. A dialog pauses the macro while it is open, so nothing could turn or redraw; those
+two put their instructions in a text board instead, which pauses nothing — which is what lets the grid follow
+your box live.</p>
+</div>
+
+<h2 class="pagebreak">Running Circus</h2>
+<p>Same two setup screens and the same screen layout. Five steps, <kbd>OK</kbd> or <kbd>Enter</kbd> each time.
+No live steps, so every one of them uses the panel.</p>
+
+<table>
+<tr><th style="width:1.5em"></th><th style="width:14em">Step</th><th>Notes</th></tr>
+<tr><td class="n">1</td><td>Put the circle on the plate</td><td>The image is cropped to 1.1&times; the circle, which removes the bench and the plate holder before anything is measured</td></tr>
+<tr><td class="n">2</td><td>Define the smallest colony</td><td>OK keeps it; drag an oval to change it</td></tr>
+<tr><td class="n">3</td><td>Set the threshold</td><td>Carries to the next plate</td></tr>
+<tr><td class="n">4</td><td>Correct it by hand</td><td>Remove outlines first, then add points</td></tr>
+<tr><td class="n">5</td><td>Check it, then choose</td><td>Continue / redo / save and exit, plus Notes</td></tr>
+</table>
+
+<p>Circus has no wells, so no <span class="mono">N/A</span> and no force fields. It asks instead for the
+<strong>plate diameter in mm</strong> (88 by default) for the scale bar, and its advanced screen carries the
+rim-reflection settings described below.</p>
+
+<h2>Reading the receipt</h2>
+<p>One JPEG per plate, the photograph itself with the counting drawn over it in an overlay — never burned
+into the pixels, which would let the labels be thresholded and counted as particles. Steps 5 and 6 carry the
+same legend on screen, each line written in the colour it describes.</p>
+
+<table>
+<tr><th style="width:9em">Mark</th><th>Means</th></tr>
+<tr><td class="n"><span class="sw" style="background:#E8C200"></span>yellow <span class="mono">+</span></td><td>one colony</td></tr>
+<tr><td class="n"><span class="sw" style="background:#D64545"></span>red <span class="mono">(+n)</span></td><td>a clump the counter estimated as <em>n</em> colonies</td></tr>
+<tr><td class="n"><span class="sw" style="background:#3FC4C4"></span>cyan <span class="mono">-</span></td><td>a particle rejected as too small or too elongated</td></tr>
+<tr><td class="n"><span class="sw" style="background:#C44B77"></span>magenta <span class="mono">~</span></td><td>discarded — a reflection off the rim (Circus), or in no well at all (Gridiron)</td></tr>
+<tr><td class="n"><span class="sw" style="background:#E08A00"></span>orange</td><td>in a well refused as <span class="mono">N/A</span> — Gridiron only; keeps its own <span class="mono">+</span> or <span class="mono">(+n)</span></td></tr>
+<tr><td class="n"><span class="sw" style="background:#5FA82B"></span>green <span class="mono">+</span></td><td>added by hand</td></tr>
+</table>
+
+<p>Everything drawn scales with the image's resolution — band height, all the type, the grid stroke and the
+colony outlines — so a receipt reads the same whatever the plate was shot at.</p>
+
+<h2>The one setting that matters: smallest colony</h2>
+<p><strong>You tell it what a colony is; it does not guess.</strong> Everything downstream is derived from this
+one number.</p>
+
+<div class="note">
+<p style="margin:0"><strong>It is an <em>area</em>, not a diameter.</strong> If colonies you can plainly see are
+not being counted, check this first. A colony 25&nbsp;px across is about 490&nbsp;px of area and passes a
+300&nbsp;px minimum; one 15&nbsp;px across is about 175&nbsp;px and is dropped silently.</p>
+</div>
+
+<p>That one number does three jobs:</p>
+<ul>
+<li>anything smaller is not a colony and counts nothing;</li>
+<li>nothing smaller can contribute to the colony <strong>scale</strong> — the median area of the round colonies
+at or above that size. Median, not mean, so a minority of junk cannot move it;</li>
+<li><strong>the smoothing is scaled to it.</strong> The blur and the morphological Open both act on the binary
+mask, so they add and remove a fixed number of pixels at every edge — trivial for a large colony, drastic for
+a small one. Sigma 2 and three Open iterations round the edges of a 300&nbsp;px colony nicely and erase a
+25&nbsp;px one outright, so both are scaled on radius:</li>
+</ul>
+<pre>smallest colony 300 px  ->  sigma 2.0, Open 3     (the original settings)
+                100 px  ->  sigma 0.9, Open 1
+                 25 px  ->  no blur,   Open 0</pre>
+<p><em>Open iterations</em> on the advanced screen is therefore the value at a 300&nbsp;px colony, not an
+absolute. Tell the tool your colonies are small and it stops smoothing them away.</p>
+
+<h3>How a clump becomes a number</h3>
+<p><strong>Shape decides before size.</strong></p>
+<ul>
+<li>A particle round enough to be a colony stays <strong>one</strong> colony until it is <strong>4&times;</strong>
+the scale — colonies vary in size, and two that have merged are rarely round.</li>
+<li>A particle that is <strong>not</strong> round is one colony below <strong>1.5&times;</strong> the scale, and is
+divided above that.</li>
+<li>With nothing round enough to measure, <strong>nothing is divided</strong> — every particle big enough to be a
+colony counts as exactly one.</li>
+</ul>
+<p>Shape comes first because area goes as the <em>square</em> of diameter: a colony a quarter wider than the
+median is already 1.6&times; its area, and judged on size alone was reported as two.</p>
+<p>In Gridiron the default <strong>same well</strong> mode sizes each well's clumps against that well's own
+typical colony, since colonies with room grow large and crowded ones stay small. <strong>One round colony is
+enough</strong>; the plate median is a fallback for a well with nothing round in it at all. The cost is a lone
+"colony" that is really a merged pair — it doubles that well's scale and halves its clump estimates. Raise
+<em>round colonies needed</em> to 2 or 3 if a well's count looks halved.</p>
+<p>The scale is reported with every plate. <strong>A total resting on one or two particles is worth a second
+look.</strong></p>
+
+<h2 class="pagebreak">When a well reports N/A</h2>
+<p>A confluent well has no colony boundaries left in it, so dividing its area by a typical colony is arithmetic
+on a number that stopped meaning anything. Such a well reports <span class="mono">N/A</span>, contributes
+nothing to the plate total, and its particles are drawn orange. Two independent rules refuse a well:</p>
+
+<pre>a merged mass  =  not round  AND  more than 6x one colony
+a well is N/A  =  more than half its growth area is merged mass
+          or  =  any ONE piece covers more than 0.15 of the well</pre>
+
+<p>The first rule judges the <strong>shape</strong> of the growth, not how much there is and not how many pieces
+the watershed made. Neither of those separates the cases:</p>
+<table>
+<tr><th></th><th>few large separate colonies</th><th>a dense confluent mass</th><th>one smooth lawn</th></tr>
+<tr><td class="n">coverage</td><td>middling</td><td>high</td><td>high</td></tr>
+<tr><td class="n">pieces</td><td>few</td><td><strong>many</strong> (the watershed cuts it up)</td><td>few</td></tr>
+<tr><td class="n"><strong>piece shape</strong></td><td><strong>round</strong></td><td><strong>irregular</strong></td><td><strong>irregular</strong></td></tr>
+<tr><td class="n">verdict</td><td>count</td><td>refuse</td><td>refuse</td></tr>
+</table>
+<p>The second rule catches a spot that has grown out to fill its well, which is usually <em>round</em> and so
+invisible to the first. It is measured on <strong>footprint, not area, so rings are caught</strong> — an
+overgrown spot often thresholds as a ring, the rim taking the stain and the flat centre not, and judged on
+area alone it slips through.</p>
+<p>Every setting here is on the advanced screen, and <strong>0 switches any of them off</strong>. There is also a
+plain backstop — <em>refuse a well estimated above N colonies</em> — off by default.</p>
+<p>If a well is judged wrongly, the figures the rules divide are in every row of the results, so you can read
+off where the threshold should sit instead of guessing:</p>
+<pre>df["merged_share"] = df.merged_blobs / df.particles.clip(lower=1)
+df.sort_values("merged_share")[["well", "colonies", "particles", "merged_blobs"]]
+df.sort_values("largest_footprint_share")[["well", "colonies", "largest_footprint_share"]]</pre>
+<p>And step 5's <em>Force to count</em> overrules the verdict for that plate outright.</p>
+
+<h3>Reflections off the rim (Circus)</h3>
+<p>A reflection is as bright as a colony and can be the same size, so neither the threshold nor a size filter
+separates them. Two things do: <strong>Open iterations</strong>, which removes anything narrower than roughly
+twice the setting however long it runs — reflections are a few pixels wide and colonies are not — and
+<strong>discard streaks that follow the rim</strong>, which removes particles that are near the edge,
+elongated, <em>and</em> running along the local tangent. A round colony on the rim fails the second test and is
+kept, which is the point.</p>
+<p>To reject more rim material: raise Open iterations, <em>lower</em> the elongation threshold (a lower bar
+means stubbier streaks still qualify), or raise the angle tolerance. To protect genuine colonies on the rim,
+move them the other way. The defaults lean towards rejecting too much rather than too little, on the view that
+a missed colony can be added back by hand but a false one has to be spotted first.</p>
+
+<h2>What you get out</h2>
+<p>In the folder you chose, per run:</p>
+<ul>
+<li>one <strong>receipt JPEG</strong> per plate, named after the image plus the suffix;</li>
+<li>a <strong>CSV</strong> stamped with the date and time, so a second pass never overwrites the first.</li>
+</ul>
+<p>The counts file records the result <strong>and every setting that produced it</strong>.
+<span class="mono">colonies</span> is the final number; <span class="mono">auto_colonies</span> is what the tool
+made of it before any hand correction.</p>
+
+<table>
+<tr><th style="width:15em">File</th><th>Holds</th></tr>
+<tr><td class="n"><span class="mono">Circus-counts_</span>&hellip;<span class="mono">.csv</span></td><td>One row per plate</td></tr>
+<tr><td class="n"><span class="mono">Gridiron-wells_</span>&hellip;<span class="mono">.csv</span></td><td><strong>One row per well per plate</strong>, settings on every row. Written as each plate is accepted, so an interrupted batch still leaves its finished plates on disk. <strong>This is the one to read into pandas.</strong></td></tr>
+<tr><td class="n"><span class="mono">Gridiron-matrix_</span>&hellip;<span class="mono">.csv</span></td><td>Wells down, images across — for reading and for pasting into a notebook. Can only be written once the batch is over, since each image is a column, so a crash loses it while the long file survives.</td></tr>
+</table>
+
+<p>Per well, the long file records <span class="mono">colonies</span> (a number, or <span class="mono">N/A</span>),
+<span class="mono">countable</span> (the same fact as 0/1, so a numeric read needs no string handling),
+<span class="mono">auto_colonies</span> (what a refused well <em>would</em> have reported, kept rather than thrown
+away), <span class="mono">particles</span>, <span class="mono">merged_blobs</span>,
+<span class="mono">well_scale_colonies</span> and <span class="mono">largest_clump</span>.
+<span class="mono">particles_outside_wells</span> is per plate: how many fell in a gap, in the border, or off
+the grid.</p>
+
+<pre>df[df.countable == 1].colonies.astype(int)</pre>
+
+<h2>If something looks wrong</h2>
+<table>
+<tr><th style="width:17em">Symptom</th><th>Where to look</th></tr>
+<tr><td>Colonies you can see are not counted</td><td><strong>Smallest colony</strong> — it is an area, not a diameter. Then the threshold.</td></tr>
+<tr><td>Small colonies vanish after thresholding</td><td>Smallest colony again: the blur and Open are scaled to it, and a figure set too high erases them.</td></tr>
+<tr><td>Single round colonies read as <span class="mono">(+2)</span></td><td>The colony scale is too low — usually debris setting it. Raise the smallest-colony size so the debris cannot contribute, and check <span class="mono">plate_scale_colonies</span>.</td></tr>
+<tr><td>A well's count looks halved</td><td>A lone merged pair set that well's scale. Raise <em>round colonies needed</em> to 2 or 3.</td></tr>
+<tr><td>Wells refused that you wanted counted</td><td><em>Force to count</em> at step 5 for this plate; <span class="mono">merged_share</span> and <span class="mono">largest_footprint_share</span> to retune the batch.</td></tr>
+<tr><td>Growth counted nowhere</td><td>It fell in a gap, in the border, or off the grid — see <span class="mono">particles_outside_wells</span>. Redo step 2 with the box further out.</td></tr>
+<tr><td>Reflections counted as colonies</td><td>Raise Open iterations, or tighten the rim-streak settings (Circus).</td></tr>
+<tr><td>Points you added disappeared</td><td>You deleted an outline after adding them. Remove first, then add.</td></tr>
+<tr><td>The grid will not follow your box</td><td>It redraws on mouse <em>release</em>, and commits on <kbd>SPACE</kbd>, not Enter.</td></tr>
+<tr><td>Diffuse spreading growth or fine speckle is ignored</td><td>Known gap: it never reaches the threshold, so no rule downstream can see it. Try the <em>puddle</em> method.</td></tr>
+<tr><td>The menu entry is missing</td><td>Check the file is <span class="mono">plugins/Count-On-It/&lt;name&gt;.ijm</span>, then <strong>Help&nbsp;&#9656;&nbsp;Refresh Menus</strong>.</td></tr>
+<tr><td>The Log window keeps clearing</td><td>Gridiron uses it as its instructions board at steps 1&ndash;2 and clears it on each update. Nothing else in the suite prints there.</td></tr>
+</table>
+
+<h2>Keys</h2>
+<table>
+<tr><th style="width:9em">Key</th><th>Does</th></tr>
+<tr><td class="n"><kbd>SPACE</kbd></td><td>Accepts Gridiron steps 1 and 2 — the live ones, which have no dialog to press Enter in</td></tr>
+<tr><td class="n"><kbd>OK</kbd> / <kbd>Enter</kbd></td><td>Advances every panel step</td></tr>
+<tr><td class="n"><kbd>Delete</kbd></td><td>Removes the selected outline, in the image or in the ROI Manager</td></tr>
+</table>
+
+<footer>
+COUNT ON-IT 3.0.0 &mdash; Ren Dodge, Ludington Lab. Needs ImageJ 1.53 or newer; developed and tested on
+Fiji's bundled 1.54p. The developer documentation, the full rationale for every rule here, and the record of
+the plates each was established on are in the project README and
+<span class="mono">DOCUMENTATION/WF-Claude-Notebook.txt</span>.
+</footer>
+
+</body>
+</html>

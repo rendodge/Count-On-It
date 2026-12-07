@@ -61,7 +61,10 @@ No live steps: nothing here previews as you drag, so every step can use the
 panel. Cropping to 1.1× the circle removes the bench and the plate holder
 before anything is measured.
 
-**Overruling a verdict.** Step 4 has two fields, *Force to N/A* and *Force to
+**Overruling a verdict — Gridiron only.** Circus has no wells, so nothing to
+refuse and nothing to name; the two fields below are on *Gridiron's* step 5 and
+are described here because the rest of this section applies to both tools.
+Gridiron's step 5 has two fields, *Force to N/A* and *Force to
 count*. Type well labels the way the receipt names them — `B9 C3`, commas or
 spaces, case doesn't matter. These are applied after everything else, so your
 word is final, and the results file records which wells you overruled in its

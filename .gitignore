@@ -8,3 +8,6 @@ dist/
 
 .DS_Store
 __pycache__/
+
+# Assembled by release.py from dist/, docs/ and the manual PDF.
+release/

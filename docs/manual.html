@@ -90,13 +90,15 @@ Windows   C:\Program Files\Fiji.app\plugins\
 Linux     ~/Fiji.app/plugins/</pre>
 On macOS, Fiji.app is a bundle — right-click it and choose <em>Show Package Contents</em> to get inside.</li>
 
-<li><strong>Make a folder called <span class="mono">Count-On-It</span></strong> inside <span class="mono">plugins/</span>
-and copy the two macro files into it:
+<li><strong>Drag the <span class="mono">Count-On-It</span> folder</strong> from the download into
+<span class="mono">plugins/</span>, so that you end up with:
 <pre>Fiji.app/plugins/Count-On-It/
-    Circus.ijm
-    Gridiron.ijm</pre>
-The folder name becomes the menu name, and each file name becomes a menu entry. Nothing else is needed —
-no configuration file, no restart of anything but Fiji.</li>
+    Circus_.ijm
+    Gridiron_.ijm</pre>
+The folder name becomes the menu name, and each file name becomes a menu entry. <strong>Keep the trailing
+underscores</strong> — ImageJ uses them to decide a file is a plugin, and turns them into spaces in the menu,
+which is why the entries read <em>Circus</em> and <em>Gridiron</em>. Each file is self-contained; there is no
+configuration file and nothing else to copy.</li>
 
 <li><strong>Load them.</strong> Start Fiji, or if it is already running choose
 <strong>Help&nbsp;&#9656;&nbsp;Refresh&nbsp;Menus</strong>.</li>
@@ -390,7 +392,7 @@ the grid.</p>
 <tr><td>Points you added disappeared</td><td>You deleted an outline after adding them. Remove first, then add.</td></tr>
 <tr><td>The grid will not follow your box</td><td>It redraws on mouse <em>release</em>, and commits on <kbd>SPACE</kbd>, not Enter.</td></tr>
 <tr><td>Diffuse spreading growth or fine speckle is ignored</td><td>Known gap: it never reaches the threshold, so no rule downstream can see it. Try the <em>puddle</em> method.</td></tr>
-<tr><td>The menu entry is missing</td><td>Check the file is <span class="mono">plugins/Count-On-It/&lt;name&gt;.ijm</span>, then <strong>Help&nbsp;&#9656;&nbsp;Refresh Menus</strong>.</td></tr>
+<tr><td>The menu entry is missing</td><td>Check the file is <span class="mono">plugins/Count-On-It/Circus_.ijm</span> — <strong>with the trailing underscore</strong>, which is what marks it as a plugin — then <strong>Help&nbsp;&#9656;&nbsp;Refresh Menus</strong>.</td></tr>
 <tr><td>The Log window keeps clearing</td><td>Gridiron uses it as its instructions board at steps 1&ndash;2 and clears it on each update. Nothing else in the suite prints there.</td></tr>
 </table>
 

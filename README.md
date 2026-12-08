@@ -64,8 +64,15 @@ before anything is measured.
 **Overruling a verdict — Gridiron only.** Circus has no wells, so nothing to
 refuse and nothing to name; the two fields below are on *Gridiron's* step 5 and
 are described here because the rest of this section applies to both tools.
-Gridiron's step 5 has two fields, *Force to N/A* and *Force to
-count*. Type well labels the way the receipt names them — `B9 C3`, commas or
+Gridiron's step 5 has three fields: *Force to N/A*, *Force to
+count*, and *Force to 0*. The third is for a well with something in it that is
+not colonies — a smear, a bubble, a scratch — which is a real zero rather than
+an N/A or whatever the particles happen to add up to; it stays **countable**
+and contributes 0 to the plate total, which is the whole difference from an
+N/A. Its particles are repainted as rejected, because a well printed as 0 with
+yellow `+` outlines in it is a receipt that contradicts itself. It is applied
+last of the three, so a label typed into more than one field reads as empty.
+Type well labels the way the receipt names them — `B9 C3`, commas or
 spaces, case doesn't matter. These are applied after everything else, so your
 word is final, and the results file records which wells you overruled in its
 `override` column rather than folding them in silently: a well a person
@@ -186,6 +193,15 @@ the same whatever it was shot at.
 
 The labels are drawn in the overlay, not into the pixels: drawn into the image
 they would be thresholded and counted as particles.
+
+**Z-order, and why the counts used to hide.** ImageJ paints the ROI Manager's
+*Show All* list **above** the overlay, and nothing reorders those two layers. So
+while the manager was drawing the outlines, the per-well counts sat behind them
+and a crowded well hid its own number. Once the hand correction is over the
+outlines are moved into the overlay with *From ROI Manager* and the manager's
+display is switched off — and within a single overlay the order is the order
+things were added, so the counts are drawn last and land on top. The manager
+still draws the outlines *during* step 5, where you need to click them.
 
 **The photograph is never destroyed.** Thresholding replaces the pixels with a
 black-and-white mask, so the segmentation runs on a *copy* that is discarded
@@ -408,8 +424,11 @@ The share is measured against the well's **drawn rectangle**, so edge and
 corner wells — which take the border inset on one or two sides — are smaller
 than the middle ones and are judged against their own area. 0 switches it off.
 
-There is also a plain backstop — *refuse a well estimated above N colonies* —
-off by default.
+There is also a plain ceiling — **reject a well above this many colonies**,
+default **35**, on the first screen rather than the advanced one because it is
+a property of the assay rather than a tuning knob. A count of 60 in one spot of
+a 96-well array is a measurement of a lawn, not of colonies. `Force to count`
+at step 5 overrules it for any well you disagree about, and 0 switches it off.
 
 ### Reflections off the rim
 

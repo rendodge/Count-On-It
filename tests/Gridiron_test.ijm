@@ -147,6 +147,11 @@ check("the measured footprint share reaches the row", third[12], "0.820");
 check("an overridden well says so", third[13], "forced-na");
 fourth = split(lines[4], ",");
 check("the other direction too", fourth[13], "forced-count");
+// The third override: a well the operator declares empty. Countable, unlike
+// an N/A, and a real 0 in the plate total.
+check("a forced zero says so", overrideWord(3), "forced-zero");
+check("no override is blank", overrideWord(0), "");
+check("an unknown code is blank, not a crash", overrideWord(9), "");
 check("particles outside wells reaches the row", third[16], "4");
 
 head = split(lines[0], ",");

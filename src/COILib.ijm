@@ -1430,10 +1430,14 @@ function coiMarkColonies(counts, streaks){
 	}
 }
 
-function coiRecolourWells(roiCell, refusedByCell){
+function coiRecolourWells(roiCell, refusedByCell, zeroedByCell){
 	// After the operator has overruled a well, repaint its outlines so the
 	// receipt agrees with the verdict. Labels are left alone - they are the
 	// count, and the count did not change.
+	//
+	// `zeroedByCell` marks wells the operator declared empty. Their particles
+	// are painted as rejected: a well printed as 0 with yellow + outlines in
+	// it is a receipt that contradicts itself, and the receipt is the record.
 	for(i = 0; i < roiManager("count"); i++){
 		if(i >= roiCell.length) return;
 		c = roiCell[i];
@@ -1441,7 +1445,11 @@ function coiRecolourWells(roiCell, refusedByCell){
 		if(c >= refusedByCell.length) continue;
 		roiManager("Select", i);
 		nm = selectionName;
-		if(refusedByCell[c] == 1){
+		zero = 0;
+		if(c < zeroedByCell.length) zero = zeroedByCell[c];
+		if(zero == 1){
+			roiManager("Set Color", "cyan");
+		} else if(refusedByCell[c] == 1){
 			roiManager("Set Color", "orange");
 		} else if(nm == "-"){
 			roiManager("Set Color", "cyan");

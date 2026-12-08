@@ -86,7 +86,7 @@ openIters   = coiRecallNum("grid.open", 3);
 mergedAbove = coiRecallNum("grid.mergedabove", 6);
 maxMerged   = coiRecallNum("grid.maxmerged", 0.5);
 maxSingle   = coiRecallNum("grid.maxsingle", 0.15);
-maxCount    = coiRecallNum("grid.maxcount", 0);
+maxCount    = coiRecallNum("grid.maxcount", 35);
 plateMM     = coiRecallNum("grid.platemm", 110);
 longEdge    = coiRecallNum("grid.longedge", 6000);
 colDefault  = gridDefaultColumns();
@@ -105,6 +105,14 @@ Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addNumber("Rows:", coiRecallNum("grid.rows", 8));
 	Dialog.addToSameRow();
 	Dialog.addNumber("Columns:", coiRecallNum("grid.cols", 12));
+
+	// A plain ceiling on what one well can plausibly hold. Above it the well
+	// is refused rather than reported, on the view that a count of 60 in a
+	// 96-well spot is a measurement of a lawn, not of colonies. On the first
+	// screen because it is a property of the ASSAY, not a tuning knob - and
+	// `Force to count` at step 5 overrules it for any well you disagree about.
+	// 0 switches it off.
+	Dialog.addNumber("Reject a well above this many colonies:", maxCount);
 
 	// The one number that matters most, and an AREA rather than a diameter -
 	// a colony 25 px across is about 490 px of area. Set it by drawing instead
@@ -136,6 +144,7 @@ suffix      = Dialog.getString();
 
 rows        = Dialog.getNumber();
 cols        = Dialog.getNumber();
+maxCount    = Dialog.getNumber();
 minSize     = Dialog.getNumber();
 
 sizeByEye   = Dialog.getCheckbox();
@@ -173,7 +182,6 @@ if(advanced){
 		Dialog.addNumber("Refuse a well this merged:", maxMerged);
 		Dialog.addToSameRow();
 		Dialog.addNumber("or one colony this big:", maxSingle);
-		Dialog.addNumber("or estimated above this many colonies:", maxCount);
 
 		Dialog.addNumber("Grid width (mm, for the scale bar):", plateMM);
 		// A ceiling, not a target: nothing is enlarged to meet it. Set it
@@ -193,7 +201,6 @@ if(advanced){
 	mergedAbove = Dialog.getNumber();
 	maxMerged   = Dialog.getNumber();
 	maxSingle   = Dialog.getNumber();
-	maxCount    = Dialog.getNumber();
 	plateMM     = Dialog.getNumber();
 	longEdge    = Dialog.getNumber();
 
@@ -659,7 +666,8 @@ for(n = 0; n < list.length; n++){
 			    "the multi-point selection, so points added before\n" +
 			    "a deletion are lost.\n \n" +
 			    "Judged again on OK, so clearing a lawn out of a\n" +
-			    "refused well can make it countable.");
+			    "refused well can make it countable. The three\n" +
+			    "fields below beat every rule, this plate only.");
 			// Overriding the verdict itself. Deleting outlines can turn an
 			// N/A back into a count, but there was no way to go the other way
 			// - to say "whatever the rules make of this well, I cannot count
@@ -667,9 +675,14 @@ for(n = 0; n < list.length; n++){
 			coiPanelLegend("outside every well", true);
 			Dialog.addString("Force to N/A (e.g. B9 C3):", "", 18);
 			Dialog.addString("Force to count:", "", 18);
+			// A well with growth in it that is not colonies - a smear, a
+			// bubble, a scratch - is a real zero, not an N/A and not whatever
+			// the particles add up to. Neither of the other two says that.
+			Dialog.addString("Force to 0:", "", 18);
 			Dialog.show();
 			forceNA    = Dialog.getString();
 			forceCount = Dialog.getString();
+			forceZero  = Dialog.getString();
 
 			// Points left on the image become colonies, drawn at the size the
 			// counter believes a colony to be so the receipt reads sensibly.
@@ -773,22 +786,57 @@ for(n = 0; n < list.length; n++){
 				cellNA[okList[a]] = 0;
 				cellOverride[okList[a]] = 2;
 			}
-			nForced = naList.length + okList.length;
+			// Last of the three, so "this well is empty" beats both of the
+			// others if a label is typed into more than one field. A forced
+			// zero is COUNTABLE - it contributes a real 0 to the plate total,
+			// which is the whole difference between it and an N/A.
+			zeroed = newArray(cells);
+			zeroList = coiWellList(forceZero, cols, rows);
+			badLabels = badLabels + COI_WELLS_BAD;
+			for(a = 0; a < zeroList.length; a++){
+				cellNA[zeroList[a]] = 0;
+				cellCounts[zeroList[a]] = 0;
+				cellOverride[zeroList[a]] = 3;
+				zeroed[zeroList[a]] = 1;
+			}
+			nForced = naList.length + okList.length + zeroList.length;
 
 			nRefused = coiSum(cellNA);
-			// Repaint, so a well forced either way looks like its verdict.
-			coiRecolourWells(roiCell, cellNA);
+			// Repaint, so a well forced any of the three ways looks like its
+			// verdict: orange for refused, and a zeroed well's particles in
+			// the rejected colour, since the receipt would otherwise show
+			// outlines marked + above a well that reads 0.
+			coiRecolourWells(roiCell, cellNA, zeroed);
 
 			total       = countableTotal(cellCounts, cellNA);
 			manualDelta = total - autoTotal;
 			// The numbers printed on the receipt must be the corrected ones.
+			//
+			// Z-ORDER. ImageJ paints the ROI Manager's "Show All" list ABOVE
+			// the overlay, so while the manager was drawing the outlines the
+			// well counts sat behind them and a crowded well hid its own
+			// number. Nothing reorders those two layers.
+			//
+			// So once the editing is over, the outlines are moved INTO the
+			// overlay and the manager's display is switched off. Within one
+			// overlay the order is the order things were added, so the counts
+			// go on last and land on top. "From ROI Manager" replaces the
+			// overlay outright, which is why it runs FIRST and the grid, the
+			// well labels and the counts are all drawn after it.
+			roiManager("Show None");
 			Overlay.remove;
+			if(roiManager("count") > 0){
+				run("From ROI Manager");
+				// The outlines carry their count as a name; without these the
+				// + and (+n) marks would vanish with the manager's display.
+				Overlay.drawLabels(true);
+				Overlay.useNamesAsLabels(true);
+			}
 			makeRectangle(gridX, gridY, gridW, gridH);
 			coiDrawGrid(rows, cols, gap, border, "cyan");
 			run("Select None");
 			coiDrawWellLabels(rows, cols, gridX, gridY, gridW, gridH);
 			drawCellCounts(cellCounts, cellNA, gridX, gridY, gridW, gridH);
-			roiManager("Show All with labels");
 		}
 
 		// --- 6c. the band, applied last ---------------------------------------
@@ -1269,6 +1317,7 @@ function overrideWord(code){
 	// a person deciding whether to trust a well.
 	if(code == 1) return "forced-na";
 	if(code == 2) return "forced-count";
+	if(code == 3) return "forced-zero";
 	return "";
 }
 

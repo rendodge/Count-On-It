@@ -89,6 +89,8 @@ maxSingle   = coiRecallNum("grid.maxsingle", 0.15);
 maxCount    = coiRecallNum("grid.maxcount", 0);
 plateMM     = coiRecallNum("grid.platemm", 110);
 longEdge    = coiRecallNum("grid.longedge", 6000);
+colDefault  = gridDefaultColumns();
+colWanted   = coiRecall("grid.columns", colDefault);
 
 Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addMessage("COUNT ON-IT   " + coiLogoTail(), 15, "#0F6E56");
@@ -194,11 +196,41 @@ if(advanced){
 	maxCount    = Dialog.getNumber();
 	plateMM     = Dialog.getNumber();
 	longEdge    = Dialog.getNumber();
+
+	// Its own screen rather than more rows on the one above. Thirty-nine
+	// checkboxes added to a dialog that is already twenty rows deep pushes the
+	// OK button off a laptop display - which has happened here before. Each
+	// screen stays short instead.
+	colNames = gridColumnNames();
+	colNow   = gridColumnKeep(colWanted);
+	colTicks = newArray(colNames.length);
+	for(i = 0; i < colNames.length; i++) colTicks[i] = colNow[i] == 1;
+	Dialog.create("GRIDIRON - results columns");
+		Dialog.addMessage("Columns in the results file:", 12, "#0F6E56");
+		Dialog.addCheckboxGroup(13, 3, colNames, colTicks);
+		Dialog.addMessage("Unticking everything falls back to the four defaults,\n" +
+		                  "so the file is never written without columns.", 11, "#5F5E5A");
+	Dialog.show();
+	picked = "";
+	nPicked = 0;
+	for(i = 0; i < colNames.length; i++){
+		if(Dialog.getCheckbox()){
+			if(nPicked > 0) picked = picked + ",";
+			picked = picked + colNames[i];
+			nPicked = nPicked + 1;
+		}
+	}
+	colWanted = picked;
 }
+
+// Parsed once, here, so every header and every row of the run is built from
+// the same mask - they cannot drift apart.
+COL_KEEP = gridColumnKeep(colWanted);
 
 clumpMode = "typical";
 if(startsWith(clumpPick, "same well")) clumpMode = "local";
 
+coiPrefSet("grid.columns", colWanted);
 coiPrefSet("grid.source", source);
 coiPrefSet("grid.clump", clumpPick);
 coiPrefSet("grid.method", method);
@@ -294,23 +326,18 @@ if(outDir == srcDir) exit("The receipts folder must not be the source folder,\n"
                           "or receipts will be counted on the next run.");
 coiPrefSet("grid.outdir", outDir);
 
-// Two files, both fresh per run so a second pass never overwrites the first.
+// One file, fresh per run so a second pass never overwrites the first, and
+// written a row at a time as each plate is accepted - so an interrupted batch
+// still leaves everything counted so far on disk.
 //
-// The long one is written a row at a time as each plate is accepted, so an
-// interrupted batch still leaves everything counted so far on disk. It is the
-// one to read into pandas.
-//
-// The wide one is 2beta's layout - wells down, images across - and can only be
-// written once the batch is over, since a column is an image. It is for reading
-// and for pasting into a notebook.
-stamp    = coiFileStamp();
-csv      = coiUniquePath(outDir, "Gridiron-wells_" + stamp, ".csv");
-widePath = coiUniquePath(outDir, "Gridiron-matrix_" + stamp, ".csv");
+// There was a second file in 2beta's layout, wells down and images across. It
+// is gone: it could only be written once the batch was over, which is exactly
+// when a crash loses it, and one row per well reshapes into that layout in a
+// line of pandas:
+//     df.pivot(index="well", columns="image", values="colonies")
+stamp = coiFileStamp();
+csv   = coiUniquePath(outDir, "Gridiron-wells_" + stamp, ".csv");
 coiCsvStart(csv, gridHeader());
-
-wideNames = newArray(0);                 // image names, one per accepted plate
-wideCells = newArray(cells);             // ",n,n,n..." accumulated per well
-for(c = 0; c < cells; c++) wideCells[c] = "";
 
 
 // --------------------------------------------------------------- the batch --
@@ -813,15 +840,11 @@ for(n = 0; n < list.length; n++){
 		saveAs("Jpeg", outDir + File.nameWithoutExtension + suffix);
 		writeWellRows(list[n], cellCounts, autoCounts, cellParts, cellScale,
 		              cellBiggest, cellMerged, cellShare, cellOverride, cellNA);
-		wideNames = Array.concat(wideNames, list[n]);
-		for(c = 0; c < cells; c++)
-			wideCells[c] = wideCells[c] + "," + wellValue(cellCounts[c], cellNA[c]);
 		grand = grand + total;
 		plates = plates + 1;
 
 		if(next == "Save and exit"){
 			run("Close All");
-			written = writeMatrix(widePath, wideNames, wideCells);
 			showStatus("GRIDIRON stopped after " + plates + " plate(s). Results in " + csv);
 			exit();
 		}
@@ -829,7 +852,6 @@ for(n = 0; n < list.length; n++){
 }
 
 run("Close All");
-written = writeMatrix(widePath, wideNames, wideCells);
 showStatus("GRIDIRON done - " + plates + " plate(s), " + grand + " colonies. Results in " + csv);
 
 
@@ -1259,57 +1281,156 @@ function gridHeader(){
 	//     df[df.countable == 1].colonies.astype(int)
 	// `well_coverage` and `particles` are the two figures the refusal is
 	// decided from, so the thresholds can be set from a finished run.
-	return "timestamp,tool,version,image,well,row,col,colonies,countable," +
-	       "auto_colonies,particles,merged_blobs,largest_footprint_share,override," +
-	       "well_scale_colonies,largest_clump," +
-	       "particles_outside_wells,grid_rows,grid_cols,threshold_low,threshold_high," +
-	       "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ," +
-	       "open_iterations,min_colony_area,merged_above,max_merged_fraction," +
-	       "max_single_share,max_colonies,clump_mode," +
-	       "plate_scale_colonies,plate_scale_median_area,grid_mm,notes";
+	names = gridColumnNames();
+	h = gridJoin(names, COL_KEEP);
+	return h;
+}
+
+function gridColumnNames(){
+	// The one definition of what a results file can hold, and the order it is
+	// written in. writeWellRows builds its values in exactly this order, and
+	// the test suite checks the two against each other - a name added here and
+	// not there fails a test rather than a spreadsheet.
+	return newArray(
+		"timestamp", "tool", "version", "image", "well", "row", "col",
+		"colonies", "countable", "auto_colonies", "particles", "merged_blobs",
+		"largest_footprint_share", "override", "well_scale_colonies",
+		"largest_clump", "particles_outside_wells", "grid_rows", "grid_cols",
+		"threshold_low", "threshold_high", "method", "channel", "min_size",
+		"max_size", "min_circ", "max_aspect", "mean_circ", "open_iterations",
+		"min_colony_area", "merged_above", "max_merged_fraction",
+		"max_single_share", "max_colonies", "clump_mode",
+		"plate_scale_colonies", "plate_scale_median_area", "grid_mm", "notes");
+}
+
+function gridDefaultColumns(){
+	// What a counting run is actually for. Everything else is provenance, and
+	// is there when it is wanted rather than by default.
+	return "image,well,colonies,notes";
+}
+
+function gridColumnKeep(wanted){
+	// A comma-separated list of names -> a 0/1 mask parallel to
+	// gridColumnNames(). An unrecognised name is ignored rather than failing:
+	// the list survives in preferences across versions, and a column dropped
+	// in a later release should not stop the tool from running.
+	names = gridColumnNames();
+	keep  = newArray(names.length);
+	picked = split(wanted, ",");
+	any = 0;
+	for(i = 0; i < names.length; i++){
+		keep[i] = 0;
+		for(j = 0; j < picked.length; j++){
+			one = String.trim(picked[j]);
+			if(one == names[i]){
+				keep[i] = 1;
+				any = any + 1;
+			}
+		}
+	}
+	// A file with no columns at all is not a result, it is a bug report. Fall
+	// back rather than write one.
+	if(any == 0){
+		fallback = gridDefaultColumns();
+		back = split(fallback, ",");
+		for(i = 0; i < names.length; i++){
+			for(j = 0; j < back.length; j++){
+				if(back[j] == names[i]) keep[i] = 1;
+			}
+		}
+	}
+	return keep;
+}
+
+function gridJoin(values, keep){
+	// Join the values whose mask bit is set, in order.
+	out = "";
+	n = 0;
+	for(i = 0; i < values.length; i++){
+		if(keep[i] == 1){
+			if(n > 0) out = out + ",";
+			out = out + values[i];
+			n = n + 1;
+		}
+	}
+	return out;
 }
 
 function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
                        mergedBlobs, shares, overrides, refused){
 	// One row per well, appended as each plate is accepted so an interrupted
 	// batch still leaves its finished plates on disk.
-	settings = "," + nOutside + "," + rows + "," + cols + "," + lowCut + "," + highCut + "," +
-	           coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
-	           minSize + "," + coiCsvEscape(maxSize) + "," + minCirc + "," +
-	           maxAspect + "," + meanCirc + "," + openIters + "," +
-	           minSize + "," + mergedAbove + "," + maxMerged + "," +
-	           maxSingle + "," + maxCount + "," +
-	           coiCsvEscape(clumpMode) + "," +
-	           COI_SCALE_N + "," + d2s(COI_SCALE_MEAN, 1) + "," + plateMM + "," +
-	           coiCsvEscape(notes);
-	when = coiStamp();
+	//
+	// Every value is built as a STRING, in gridColumnNames() order, and the
+	// mask decides what reaches the file. Building the whole row and then
+	// dropping columns - rather than testing the mask while concatenating -
+	// is what keeps this in step with the header for free.
+	// Every one of these is a CALL that returns a string, and IJ1 parses an
+	// expression - an argument included - from how it starts: a
+	// string-returning user function in newArray's first slot is read in
+	// numeric mode and fails with "Numeric return value expected". They are
+	// assigned first. The run-long ones are hoisted out of the loop while we
+	// are here.
+	when       = coiStamp();
+	whenCell   = coiCsvEscape(when);
+	versionNow = coiVersion();
+	imageCell  = coiCsvEscape(image);
+	methodCell = coiCsvEscape(method);
+	chanCell   = coiCsvEscape(channel);
+	maxCell    = coiCsvEscape(maxSize);
+	clumpCell  = coiCsvEscape(clumpMode);
+	notesCell  = coiCsvEscape(notes);
+	scaleCell  = d2s(COI_SCALE_MEAN, 1);
 	for(j = 0; j < rows; j++){
 		for(i = 0; i < cols; i++){
 			c = j * cols + i;
-			row = "" + coiCsvEscape(when) + ",Gridiron," + coiVersion() + "," +
-			      coiCsvEscape(image) + "," + coiWellLabel(j, i) + "," +
-			      (j + 1) + "," + (i + 1) + "," +
-			      wellValue(counts[c], refused[c]) + "," + (1 - refused[c]) + "," +
-			      autos[c] + "," + parts[c] + "," + mergedBlobs[c] + "," +
-			      d2s(shares[c], 3) + "," + overrideWord(overrides[c]) + "," +
-			      scaleCounts[c] + "," + biggest[c] + settings;
+			wellCell  = coiWellLabel(j, i);
+			countCell = wellValue(counts[c], refused[c]);
+			shareCell = d2s(shares[c], 3);
+			overCell  = overrideWord(overrides[c]);
+			vals = newArray(
+				whenCell,
+				"Gridiron",
+				versionNow,
+				imageCell,
+				wellCell,
+				"" + (j + 1),
+				"" + (i + 1),
+				countCell,
+				"" + (1 - refused[c]),
+				"" + autos[c],
+				"" + parts[c],
+				"" + mergedBlobs[c],
+				shareCell,
+				overCell,
+				"" + scaleCounts[c],
+				"" + biggest[c],
+				"" + nOutside,
+				"" + rows,
+				"" + cols,
+				"" + lowCut,
+				"" + highCut,
+				methodCell,
+				chanCell,
+				"" + minSize,
+				maxCell,
+				"" + minCirc,
+				"" + maxAspect,
+				"" + meanCirc,
+				"" + openIters,
+				"" + minSize,
+				"" + mergedAbove,
+				"" + maxMerged,
+				"" + maxSingle,
+				"" + maxCount,
+				clumpCell,
+				"" + COI_SCALE_N,
+				scaleCell,
+				"" + plateMM,
+				notesCell);
+			row = gridJoin(vals, COL_KEEP);
 			coiCsvAppend(csv, row);
 		}
 	}
 }
 
-function writeMatrix(path, names, cellsText){
-	// 2beta's layout: a row per well, a column per image. Only writable once
-	// the batch is over, since each image is a column.
-	if(names.length == 0) return 0;
-	header = "well";
-	for(i = 0; i < names.length; i++) header = header + "," + coiCsvEscape(names[i]);
-	coiCsvStart(path, header);
-	for(j = 0; j < rows; j++){
-		for(i = 0; i < cols; i++){
-			c = j * cols + i;
-			coiCsvAppend(path, "" + coiWellLabel(j, i) + cellsText[c]);
-		}
-	}
-	return names.length;
-}

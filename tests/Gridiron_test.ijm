@@ -97,6 +97,16 @@ empty = thinnestWell(newArray(0, 0, 0, 0, 0, 0), newArray(0, 0, 0, 0, 0, 0),
                      newArray(0, 0, 0, 0, 0, 0));
 check("nothing counted says so", has(empty, "No well reported"), 1);
 
+function dupes(a){
+	n = 0;
+	for(i = 0; i < a.length; i++){
+		for(j = i + 1; j < a.length; j++){
+			if(a[i] == a[j]) n = n + 1;
+		}
+	}
+	return n;
+}
+
 // -- the results files ---------------------------------------------------------
 // This is where the "Numeric return value expected" trap bit Croptactular: an
 // expression that STARTS with a string-returning function. Both writers build
@@ -104,6 +114,13 @@ check("nothing counted says so", has(empty, "No well reported"), 1);
 tmp = coiEnsureDir(getDirectory("temp") + "coigrid/");
 stale = getFileList(tmp);
 for(i = 0; i < stale.length; i++) dummy = File.delete(tmp + stale[i]);
+
+// The column mask is a global set from the dialog in the tool body, which the
+// splice does not bring in. Every positional check below assumes the full set,
+// so turn them all on; the mask itself is tested separately further down.
+allCols = gridColumnNames();
+COL_KEEP = newArray(allCols.length);
+for(i = 0; i < allCols.length; i++) COL_KEEP[i] = 1;
 
 csv = tmp + "wells.csv";
 // The shipped header, spliced in from src/Gridiron.ijm with the functions, so
@@ -163,24 +180,64 @@ check("comma in the filename is quoted", has(raw[1], "\"plate, one.jpg\""), 1);
 check("comma in the note is quoted", has(raw[1], "\"a note, with a comma\""), 1);
 notes = "plain";
 
-// 2beta's layout: a row per well, a column per image.
-wide = tmp + "matrix.csv";
-cellText = newArray(6);
-for(i = 0; i < 6; i++) cellText[i] = ",7,8";
-made = writeMatrix(wide, newArray("a.jpg", "b.jpg"), cellText);
-check("matrix reports the column count", made, 2);
-wlines = split(File.openAsString(wide), "\n");
-check("matrix header plus a row per well", wlines.length, 7);
-check("matrix header", wlines[0], "well,a.jpg,b.jpg");
-check("matrix row", wlines[1], "A1,7,8");
-check("matrix last row", wlines[6], "B3,7,8");
+// -- which columns reach the file ---------------------------------------------
+// The matrix file is gone; what replaced it is a mask over the one file, so
+// the mask is what gets tested. Header and row are built from the same array
+// in the same order, which is the property worth holding on to.
+names = gridColumnNames();
+check("every column name is unique", dupes(names), 0);
 
-// Nothing accepted means no file at all, rather than a header-only one that
-// looks like a batch of zero-colony plates.
-nowhere = tmp + "none.csv";
-none = writeMatrix(nowhere, newArray(0), cellText);
-check("no plates writes nothing", none, 0);
-check("no file created", File.exists(nowhere), 0);
+dflt = gridDefaultColumns();
+keep = gridColumnKeep(dflt);
+on = 0;
+for(i = 0; i < keep.length; i++) on = on + keep[i];
+check("four columns on by default", on, 4);
+COL_KEEP = keep;
+h = gridHeader();
+check("default header, in column order", h, "image,well,colonies,notes");
+
+// An unknown name is ignored rather than fatal: the list lives in preferences
+// and outlives any one version of the column set.
+keep = gridColumnKeep("well,not_a_column,colonies");
+COL_KEEP = keep;
+h = gridHeader();
+check("unknown names are dropped", h, "well,colonies");
+
+// A file with no columns is not a result. Unticking everything falls back.
+keep = gridColumnKeep("");
+COL_KEEP = keep;
+h = gridHeader();
+check("empty selection falls back to the defaults", h, "image,well,colonies,notes");
+keep = gridColumnKeep("nothing,real,here");
+COL_KEEP = keep;
+h = gridHeader();
+check("all-unknown falls back too", h, "image,well,colonies,notes");
+
+// The whole point: a masked row still lines up with its masked header.
+csv = tmp + "masked.csv";
+COL_KEEP = gridColumnKeep("well,colonies,particles,notes");
+notes = "plain";
+coiCsvStart(csv, gridHeader());
+writeWellRows("plate-one.jpg", counts, counts, newArray(1,2,3,4,5,6),
+              scaleCounts, newArray(1,1,1,1,1,1),
+              newArray(0, 0, 2, 0, 0, 0),
+              newArray(0.04, 0.05, 0.82, 0.03, 0.02, 0.06),
+              newArray(0, 0, 1, 2, 0, 0), newArray(0,0,1,0,0,0));
+mlines = split(File.openAsString(csv), "\n");
+mhead = split(mlines[0], ",");
+mrow  = split(mlines[1], ",");
+check("masked header has four fields", mhead.length, 4);
+check("masked row matches its header", mrow.length, mhead.length);
+check("masked header reads in column order", mlines[0], "well,colonies,particles,notes");
+check("masked row keeps the well", mrow[0], "A1");
+check("masked row keeps the count", mrow[1], "3");
+check("masked row keeps the particle count", mrow[2], "1");
+check("masked row keeps the note", mrow[3], "plain");
+
+// Order follows gridColumnNames(), never the order they were typed.
+COL_KEEP = gridColumnKeep("notes,well");
+h = gridHeader();
+check("selection order does not matter", h, "well,notes");
 
 // -- the per-well numbers on the receipt ---------------------------------------
 // Needs an image to draw on, but nothing interactive.

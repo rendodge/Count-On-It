@@ -456,26 +456,40 @@ largest_clump, rim_streaks, notes
 `colonies` is the final number; `auto_colonies` is what the tool made of it
 before any hand correction.
 
-Gridiron writes two files per run instead of one:
+Gridiron writes **one** file per run:
 
-- `Gridiron-wells_YYYYMMDD-HHMMSS.csv` — **one row per well per plate**, with
-  the settings on every row. Written as each plate is accepted, so an
-  interrupted batch still leaves its finished plates on disk. This is the one to
-  read into pandas.
-- `Gridiron-matrix_YYYYMMDD-HHMMSS.csv` — 2beta's layout, wells down and images
-  across, for reading and for pasting into a notebook. It can only be written
-  once the batch is over, since each image is a column, so a crash loses it
-  while the long file survives.
+- `Gridiron-wells_YYYYMMDD-HHMMSS.csv` — one row per well per plate. Written as
+  each plate is accepted, so an interrupted batch still leaves its finished
+  plates on disk.
 
-Per well, the long file records `colonies` (a number, or `N/A`), `countable`
+**Which columns it has is yours to choose.** The advanced screen is followed by
+a second short screen of checkboxes, one per column. Four are ticked by
+default — `image`, `well`, `colonies`, `notes` — which is what a counting run
+is actually for; everything else is provenance, there when it is wanted. The
+choice is remembered like any other setting.
+
+Header and row are built from the same ordered list through the same mask, so
+they cannot drift apart, and the order is always the list's rather than the
+order you ticked them in. Unticking everything falls back to the four defaults:
+a file with no columns is not a result.
+
+The 2beta-style matrix file — wells down, images across — is **gone**. It could
+only be written once the batch was over, which is exactly when a crash loses
+it, and one row per well reshapes into that layout in a line:
+
+```python
+df.pivot(index="well", columns="image", values="colonies")
+```
+
+Per well, the file can record `colonies` (a number, or `N/A`), `countable`
 (the same fact as 0/1, so a numeric read needs no string handling —
 `df[df.countable == 1].colonies.astype(int)`), `auto_colonies` (what a refused
 well *would* have reported, kept rather than thrown away), `particles`,
 `merged_blobs`, `well_scale_colonies` (how many round colonies set that well's
 scale) and `largest_clump`. `particles_outside_wells` is per plate: how many
-fell in a gap, in the border, or off the grid. **A well whose count rests on one round colony is worth a
-second look** — the inspect dialog names the thinnest well on each plate for
-exactly that reason.
+fell in a gap, in the border, or off the grid. **A well whose count rests on one
+round colony is worth a second look** — the inspect dialog names the thinnest
+well on each plate for exactly that reason.
 
 2beta instead wrote the strings `N/A` or `E3` into wells it judged suspect — too
 full, too little round area, a mean colony ten times the plate's — which put

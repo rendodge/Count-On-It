@@ -189,8 +189,23 @@ def string_returning(text: str) -> set:
         bodies[name] = text[start:i]
 
     for name, body in bodies.items():
-        if any('"' in r for r in RETURN_STMT.findall(strip_comments_block(body))):
+        clean = strip_comments_block(body)
+        returns = RETURN_STMT.findall(clean)
+        if any('"' in r for r in returns):
             names.add(name)
+            continue
+        # `s = "\"" + s + "\""; ... return s;` - the quote is in the
+        # ASSIGNMENT, not the return. coiCsvEscape and coiWellLabel are both
+        # written this way, so both were invisible here, and every rule built
+        # on this set was blind to them. Follow the returned variable back.
+        for r in returns:
+            var = r.strip().rstrip(";").strip()
+            if not re.fullmatch(r"[A-Za-z_]\w*", var):
+                continue
+            assign = re.compile(rf'\b{re.escape(var)}\s*=\s*([^;\n]*)')
+            if any('"' in a for a in assign.findall(clean)):
+                names.add(name)
+                break
     # one pass of propagation: returning another string function's result
     for name, body in bodies.items():
         for r in RETURN_STMT.findall(strip_comments_block(body)):
@@ -250,6 +265,41 @@ def lint_expression_starts(text: str, label: str) -> list:
             )
     return problems
 
+
+NEWARRAY = re.compile(r'\bnewArray\s*\(')
+
+
+def lint_newarray_strings(text: str, label: str) -> list:
+    """A string-returning user function in newArray's FIRST slot.
+
+        vals = newArray(strfn(), "a", "b");     // "Numeric return value expected"
+
+    Same cause as lint_expression_starts - IJ1 decides how to parse an
+    expression from how it starts - but that rule only fires when an operator
+    follows the call, and here what follows is a comma. It cost a test run to
+    find. A literal first, or the call assigned to a variable, both work.
+
+    Only the first argument: a call in a later slot parses fine, because by
+    then the expression's type is settled.
+    """
+    strfns = string_returning(text)
+    if not strfns:
+        return []
+    names = "|".join(sorted(map(re.escape, strfns), key=len, reverse=True))
+    first_arg = re.compile(rf'^\s*({names})\s*\(')
+    flat = strip_comments_block(text)
+    problems = []
+    for m in NEWARRAY.finditer(flat):
+        hit = first_arg.match(flat[m.end():])
+        if hit:
+            line = flat[: m.start()].count("\n") + 1
+            problems.append(
+                f"{label}:{line}: newArray's first argument is {hit.group(1)}(...), which "
+                f"returns a string. IJ1 parses the whole call numerically and fails with "
+                f'"Numeric return value expected". Assign it to a variable first, or put a '
+                f"literal in the first slot."
+            )
+    return problems
 
 COMPOUND = re.compile(r'([+\-*/])=\s*([A-Za-z_]\w*)\s*\(')
 
@@ -382,6 +432,15 @@ def lint_dialog_order(text: str, label: str) -> list:
             adds[kind] = adds.get(kind, 0) + 1
         for kind in DIALOG_GET.findall(rest):
             gets[kind] = gets.get(kind, 0) + 1
+        # addCheckboxGroup adds one checkbox per LABEL, and the labels are an
+        # array built at run time - so the number added is not knowable from
+        # the source, and the matching retrievals are a loop rather than one
+        # call per field. Counting cannot work either side. Skip just the
+        # checkbox count for such a dialog rather than report a false
+        # mismatch; every other type in it is still checked.
+        if "addCheckboxGroup" in body:
+            adds.pop("Checkbox", None)
+            gets.pop("Checkbox", None)
         for kind in sorted(set(adds) | set(gets)):
             a, g = adds.get(kind, 0), gets.get(kind, 0)
             if a != g:
@@ -620,6 +679,7 @@ def main():
         problems += lint(text, tool.stem)
         problems += lint_nested_calls(text, tool.stem)
         problems += lint_expression_starts(text, tool.stem)
+        problems += lint_newarray_strings(text, tool.stem)
         problems += lint_compound_assign(text, tool.stem)
         problems += lint_return_call(text, tool.stem)
         problems += lint_dialog_order(text, tool.stem)

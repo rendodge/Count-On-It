@@ -125,8 +125,27 @@ Croptactular is retired.</p>
 <li>Fill the frame with the plate or the array. Both tools crop, but detail you did not capture cannot be recovered.</li>
 <li>Even lighting matters more than resolution. A gradient across the plate makes one threshold wrong at one end.</li>
 <li>Shoot every plate in a batch the same way. Settings carry from plate to plate, and that is only a help if the plates match.</li>
+<li>Shoot <strong>JPEG, not HEIC</strong> — on an iPhone, <em>Settings&nbsp;&#9656;&nbsp;Camera&nbsp;&#9656;&nbsp;Formats&nbsp;&#9656;&nbsp;Most Compatible</em>. It saves converting every batch.</li>
 <li>Do not resize or sharpen beforehand. The tools work from the original and derive their own pixel settings from the colony size you give them.</li>
+<li><strong>Not HEIC.</strong> ImageJ cannot read it, so an iPhone's default format has to be converted first —
+see below. Accepted: <span class="mono">.jpg .jpeg .tif .tiff .png .gif .bmp</span>.</li>
 </ul>
+
+<h3>Converting HEIC</h3>
+<p>ImageJ has no HEIC reader — neither the program itself nor the Bio-Formats library it comes with — so a
+folder of iPhone photos straight off the phone looks <strong>empty</strong> to both tools. Convert first.
+Any of these work:</p>
+<ul>
+<li><strong>Finder (macOS), no typing.</strong> Select the photos, right-click, <em>Quick Actions&nbsp;&#9656;&nbsp;Convert
+Image</em>, and choose JPEG or TIFF at <em>Actual Size</em>.</li>
+<li><strong>Terminal (macOS)</strong>, for a whole folder at once — <span class="mono">sips</span> is part of
+macOS, nothing to install:
+<pre>cd /path/to/your/photos
+for f in *.HEIC *.heic; do [ -e "$f" ] &amp;&amp; sips -s format tiff "$f" --out "${f%.*}.tif"; done</pre></li>
+<li><strong>Windows:</strong> open each in Photos and <em>Save as</em> JPEG, or use any batch converter.</li>
+</ul>
+<p>TIFF rather than JPEG keeps the conversion from adding a second round of lossy compression on top of
+HEIC's. The files are much larger, which costs nothing here — the tools read them once.</p>
 
 <h2 class="pagebreak">Running Gridiron</h2>
 
@@ -382,6 +401,7 @@ the grid.</p>
 <h2>If something looks wrong</h2>
 <table>
 <tr><th style="width:17em">Symptom</th><th>Where to look</th></tr>
+<tr><td>The folder looks empty — "no images"</td><td>They are probably <strong>HEIC</strong>, which ImageJ cannot read and the tools therefore do not list. Convert them first — see <em>Converting HEIC</em>.</td></tr>
 <tr><td>Colonies you can see are not counted</td><td><strong>Smallest colony</strong> — it is an area, not a diameter. Then the threshold.</td></tr>
 <tr><td>Small colonies vanish after thresholding</td><td>Smallest colony again: the blur and Open are scaled to it, and a figure set too high erases them.</td></tr>
 <tr><td>Single round colonies read as <span class="mono">(+2)</span></td><td>The colony scale is too low — usually debris setting it. Raise the smallest-colony size so the debris cannot contribute, and check <span class="mono">plate_scale_colonies</span>.</td></tr>

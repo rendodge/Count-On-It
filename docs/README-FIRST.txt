@@ -59,6 +59,25 @@ Gridiron straightens and crops the photograph itself, as steps 1 and 2. There
 is no separate cropping tool.
 
 
+PICTURE FORMAT - READ THIS IF THE FOLDER LOOKS EMPTY
+----------------------------------------------------
+
+ImageJ cannot read HEIC, the format iPhones use by default, so a folder of
+photos straight off a phone looks EMPTY to both tools. Accepted formats are:
+
+   .jpg  .jpeg  .tif  .tiff  .png  .gif  .bmp
+
+Convert first. On a Mac, select the photos in Finder, right-click, and choose
+Quick Actions > Convert Image (JPEG or TIFF, at Actual Size). For a whole
+folder at once, in Terminal:
+
+   cd /path/to/your/photos
+   for f in *.HEIC *.heic; do [ -e "$f" ] && sips -s format tiff "$f" --out "${f%.*}.tif"; done
+
+Better still, stop the problem at the phone: Settings > Camera > Formats >
+Most Compatible makes it shoot JPEG from then on.
+
+
 FIRST RUN
 ---------
 
@@ -91,6 +110,9 @@ The menu entry is missing
    Check the path and the trailing underscore - it must be
    plugins/Count-On-It/Circus_.ijm, not plugins/Circus.ijm - then
    Help > Refresh Menus.
+
+The folder looks empty, or "no images found"
+   The photos are probably HEIC. See "Picture format" above.
 
 It says the ImageJ version is too old
    Update Fiji: Help > Update..., or download it again from fiji.sc.

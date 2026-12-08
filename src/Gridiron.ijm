@@ -325,9 +325,16 @@ IMAGE_WIDTH = 0.7;
 coiCloseWindow("Threshold");
 coiCloseWindow("ROI Manager");
 coiCloseWindow("Log");                 // the instructions board for steps 1-2
+coiCloseWindow("Results");
 coiDockRight("threshold", 0.42);
 coiDockRight("manager", 0.68);
 coiDockRight("log", 0.04);
+// Analyze Particles re-creates the Results window on every plate, and its
+// saved position is wherever it was last dragged - top left by default, which
+// is exactly where the plate is. It shares the ROI Manager's slot because it
+// is closed again a few lines after it appears; what matters is only that it
+// never opens over the image.
+coiDockRight("results", 0.68);
 
 seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // rectangle, carried on
 gridX = 0; gridY = 0;                            // grid origin in the margined frame
@@ -470,6 +477,9 @@ for(n = 0; n < list.length; n++){
 		nForced  = 0;
 		badLabels = 0;
 		total = 0;
+		// Kept because the Results window is closed before the hand-correction
+		// step: closing it discards the table, and step 6 still reports this.
+		nParticles = nResults;
 		if(nResults == 0){
 			notes = "no particles found";
 		} else {
@@ -582,6 +592,11 @@ for(n = 0; n < list.length; n++){
 		// Straight onto the photograph. The ROIs are in the same coordinates
 		// as the copy they were found on, so they land correctly.
 		coiCloseWindow(workTitle);
+		// Everything the Results table held is in arrays by now, and from here
+		// on the operator needs the plate, not a table of particle rows on top
+		// of it. IJ1 macros can send a window toFront but not toBack, so the
+		// only way to get it out of the way is to close it.
+		coiCloseWindow("Results");
 		selectWindow(plateTitle);
 		coiPlaceImage(IMAGE_WIDTH);
 		Overlay.remove;
@@ -773,7 +788,7 @@ for(n = 0; n < list.length; n++){
 		    counter + list[n] + "\n" +
 		    "Counted " + total + " over " + (cells - nRefused) +
 		    " countable wells of " + cells + ",\n" +
-		    "from " + nResults + " particles. Automatic total " + autoTotal +
+		    "from " + nParticles + " particles. Automatic total " + autoTotal +
 		    ", hand " + manualDelta + ".\n \n" +
 		    "Scale: " + COI_SCALE_N + " round colony(s), median area " +
 		    d2s(COI_SCALE_MEAN, 0) + ".\n" +

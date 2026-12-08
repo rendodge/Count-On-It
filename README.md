@@ -114,8 +114,11 @@ move one, it stays where you put it for the rest of that batch.
 The board is the **Log** window for a mundane reason: a window made with
 `Text Window...` lands wherever ImageJ chooses, usually dead centre over the
 plate, and no macro call moves a non-image window. ImageJ only restores a
-position for windows it keeps a preference key for, and `log.loc` is one of the
-three that exist. Nothing else in the suite prints, so the Log is free — but it
+position for windows it keeps a preference key for, and `log.loc` is one of
+them. There are more than the three this once claimed: a real `IJ_Prefs.txt`
+also carries `results.loc`, `line.loc`, `fonts.loc`, `b&c.loc`, `cp.loc` and
+`debug.loc`, and the suite now uses `results.loc` too. Read the file rather
+than assuming the set. Nothing else in the suite prints, so the Log is free — but it
 *is* cleared on every update, so anything else in it will go.
 
 Setup is **two screens**: the first holds what changes between batches, and

@@ -149,14 +149,15 @@ HEIC's. The files are much larger, which costs nothing here — the tools read t
 
 <h2 class="pagebreak">Running Gridiron</h2>
 
-<h3>Setup — two screens</h3>
-<p>The first screen holds what changes between batches and is ten rows, so the OK button stays visible on a
+<h3>Setup — one screen, or three</h3>
+<p>The first screen holds what changes between batches and is kept short, so the OK button stays visible on a
 laptop display:</p>
 <table>
 <tr><th style="width:11em">Field</th><th>Default</th><th>What it does</th></tr>
 <tr><td class="n">Source</td><td>Batch entire folder</td><td>Whole folder, or one image</td></tr>
 <tr><td class="n">Images from / Receipts to</td><td>&mdash;</td><td>Input folder and where receipts and CSVs are written</td></tr>
 <tr><td class="n">Rows &times; Columns</td><td>8 &times; 12</td><td>The array. Rows are lettered A&ndash;P, columns numbered</td></tr>
+<tr><td class="n">Reject a well above this many colonies</td><td>35</td><td>A plain ceiling on what one well can hold. Above it the well reports <span class="mono">N/A</span> rather than a number, on the view that 60 colonies in a 96-well spot is a measurement of a lawn. <strong>0 switches it off</strong>, and <em>Force to count</em> at step 5 overrules it for any well you disagree about</td></tr>
 <tr><td class="n">Smallest colony (px area)</td><td>300</td><td><strong>The setting that matters most.</strong> See below</td></tr>
 <tr><td class="n">set it by drawing</td><td>on</td><td>Offers step 3 on every plate so you can measure it instead of typing it</td></tr>
 <tr><td class="n">Channel</td><td>grays</td><td>Which channel to threshold</td></tr>
@@ -165,13 +166,30 @@ laptop display:</p>
 <tr><td class="n">Pause on each plate</td><td>on</td><td>Off runs the batch through without stopping to correct</td></tr>
 <tr><td class="n">Change the advanced settings</td><td>off</td><td>Tick to get the second screen</td></tr>
 </table>
-<p>Everything on the second screen keeps its remembered value unless you tick that box, so a normal run
-is one screen.</p>
+<p>Everything on the later screens keeps its remembered value unless you tick that box, so a normal run
+is one screen. Ticking it gives two more: the <strong>advanced</strong> settings described further on, and
+then <strong>results columns</strong>.</p>
+
+<h3>Choosing the results columns</h3>
+<p>The third screen is thirty-nine checkboxes, one per column the results file can hold, and it is its own
+screen rather than more rows on the advanced one for the same reason as above — thirty-nine tick boxes on a
+screen already twenty rows deep puts the OK button off the bottom of a laptop display.</p>
+<p>Four are ticked to begin with — <span class="mono">image</span>, <span class="mono">well</span>,
+<span class="mono">colonies</span>, <span class="mono">notes</span> — which is what a counting run is actually
+for. Everything else is provenance: the threshold, the method, every filter and every cut-off that produced
+the number. Tick what you want recorded. <strong>Unticking everything falls back to those four</strong>, so the
+file is never written without columns.</p>
+<p>The order never changes, whichever you pick: columns are written in the fixed order of the checkboxes, so
+two runs with the same ticks give files that stack. If you are going to read the file in pandas, tick
+generously — a column you did not record cannot be recovered from the receipt, and an unused column costs a
+few bytes.</p>
 
 <h3>The screen is laid out for you</h3>
 <p>The plate sits on the left at 70% of the screen width, centred vertically. The control panel, the
-Threshold window and the ROI Manager go down the right-hand column, so nothing you operate covers the
-plate you are reading. Move one and it stays where you put it for the rest of that batch.</p>
+Threshold window, the ROI Manager and ImageJ's Results table all go down the right-hand column, so nothing
+you operate covers the plate you are reading. Move one and it stays where you put it for the rest of that
+batch — with one exception: ImageJ reads a window's saved position only when it <em>creates</em> that window,
+so the Results table will not take a new place until Fiji is restarted.</p>
 
 <h3>The six steps</h3>
 <p>Gridiron runs from <strong>one control panel</strong> in a fixed position and at a fixed size, carrying the
@@ -184,13 +202,23 @@ so the image, the Threshold window and the ROI Manager all stay usable while it 
 so draw <em>left to right</em>. Drawing the same edge right-to-left flips it 180&deg; — the quick way to right an
 upside-down photograph. An already-level line, or no line at all, turns nothing, so <kbd>SPACE</kbd> alone
 skips the step.</p>
+<p><strong>The turn carries to the next plate.</strong> Plates shot in one sitting are usually off by the same
+amount, so the next image arrives already rotated by whatever the last one needed and the board tells you so
+&mdash; <em>Carried 2.3 from the last plate</em>. A line you then draw <strong>adds</strong> to that rather than
+replacing it, so you are correcting what is left over, and <kbd>SPACE</kbd> alone keeps it. The angle is
+carried on the way <em>out</em> of the step, so a plate you abandon part way through passes nothing on.</p>
 </div>
 
 <div class="step">
 <h3><span class="num">2</span>Put the grid on the array</h3>
 <p>Drag a rectangle around the array. The grid redraws over it every time you release the mouse, so you can
-nudge the box until the cells sit on the wells. It defaults to the <strong>whole image</strong>, so on a plate
-already filling the frame <kbd>SPACE</kbd> alone accepts it. A box you adjust carries to the next image.</p>
+nudge the box until the cells sit on the wells. A box you adjust carries to the next image.</p>
+<p>The box you start with is <strong>inset about 100&nbsp;px from the edge of the frame</strong> and centred, at
+the proportion of the array you asked for — so the default 8&nbsp;&times;&nbsp;12 tray starts six wide to four
+tall, and a 6&nbsp;&times;&nbsp;6 plate starts square. It is a starting point, not a measurement: the inset
+leaves the handles inside the image where they can be grabbed, which a box filling the whole frame does not,
+and the proportion shows the shape you are aiming at. On a frame too small to inset, the whole image is used
+instead.</p>
 <p>The image is then cropped to that rectangle, and a black margin is added with the row letters down the
 left and the column numbers across the top — so the wells can be named while you are still working on the
 plate. Those are the labels you type at step 5.</p>
@@ -221,13 +249,23 @@ multi-point selection, so any points added beforehand are lost.</p>
 <li><strong>To add</strong> one the tool missed: mark it with the <strong>multi-point tool</strong>, already
 selected for you. Added colonies are drawn green.</li>
 </ul>
-<p>The total is rebuilt from what is in the ROI Manager when you press OK.</p>
-<p>Two fields on this step overrule a verdict outright: <strong>Force to N/A</strong> and
-<strong>Force to count</strong>. Type well labels the way the receipt names them — <span class="mono">B9 C3</span>,
-commas or spaces, case ignored. They are applied after everything else, so your word is final, and the
-results file records which wells you overruled in its <span class="mono">override</span> column rather than
-folding them in silently. A label that is not a well on this grid is dropped <strong>and reported</strong> on
-the next screen.</p>
+<p>The total is rebuilt from what is in the ROI Manager when you press OK, and the per-well numbers are
+redrawn <strong>on top of</strong> the colony outlines, so a count never ends up hidden under a colony that
+sits where the number goes.</p>
+<p><strong>Three fields</strong> on this step overrule a verdict outright. Type well labels the way the receipt
+names them — <span class="mono">B9 C3</span>, commas or spaces, case ignored.</p>
+<table>
+<tr><th style="width:9em">Field</th><th>Says</th></tr>
+<tr><td class="n"><strong>Force to N/A</strong></td><td>Whatever the rules make of this well, I cannot count it</td></tr>
+<tr><td class="n"><strong>Force to count</strong></td><td>Count it anyway — overrules every refusal, including the colony ceiling from the first screen</td></tr>
+<tr><td class="n"><strong>Force to 0</strong></td><td>There is growth in this well but it is not colonies — a smear, a bubble, a scratch. That is a real zero, which is neither an <span class="mono">N/A</span> nor whatever the particles add up to. The well's particles are drawn cyan on the receipt</td></tr>
+</table>
+<p>They are applied after everything else, so your word is final, and the results file records which wells you
+overruled in its <span class="mono">override</span> column — <span class="mono">forced-zero</span> among them —
+rather than folding them in silently. A label that is not a well on this grid is dropped
+<strong>and reported</strong> on the next screen.</p>
+<p>The well is also judged again on OK, so clearing a lawn out of a refused well by hand can make it countable
+without any of these fields.</p>
 </div>
 
 <div class="step">
@@ -273,7 +311,7 @@ same legend on screen, each line written in the colour it describes.</p>
 <tr><th style="width:9em">Mark</th><th>Means</th></tr>
 <tr><td class="n"><span class="sw" style="background:#E8C200"></span>yellow <span class="mono">+</span></td><td>one colony</td></tr>
 <tr><td class="n"><span class="sw" style="background:#D64545"></span>red <span class="mono">(+n)</span></td><td>a clump the counter estimated as <em>n</em> colonies</td></tr>
-<tr><td class="n"><span class="sw" style="background:#3FC4C4"></span>cyan <span class="mono">-</span></td><td>a particle rejected as too small or too elongated</td></tr>
+<tr><td class="n"><span class="sw" style="background:#3FC4C4"></span>cyan <span class="mono">-</span></td><td>a particle rejected as too small or too elongated. Also the colour of everything in a well you <em>forced to 0</em>, which says the same thing by hand: present, not a colony</td></tr>
 <tr><td class="n"><span class="sw" style="background:#C44B77"></span>magenta <span class="mono">~</span></td><td>discarded — a reflection off the rim (Circus), or in no well at all (Gridiron)</td></tr>
 <tr><td class="n"><span class="sw" style="background:#E08A00"></span>orange</td><td>in a well refused as <span class="mono">N/A</span> — Gridiron only; keeps its own <span class="mono">+</span> or <span class="mono">(+n)</span></td></tr>
 <tr><td class="n"><span class="sw" style="background:#5FA82B"></span>green <span class="mono">+</span></td><td>added by hand</td></tr>
@@ -351,7 +389,9 @@ invisible to the first. It is measured on <strong>footprint, not area, so rings 
 overgrown spot often thresholds as a ring, the rim taking the stain and the flat centre not, and judged on
 area alone it slips through.</p>
 <p>Every setting here is on the advanced screen, and <strong>0 switches any of them off</strong>. There is also a
-plain backstop — <em>refuse a well estimated above N colonies</em> — off by default.</p>
+plain backstop that needs none of this arithmetic — <em>reject a well above this many colonies</em>, on the
+first screen, <strong>35 by default</strong>. A well estimated above it reports <span class="mono">N/A</span>
+whatever the shape rules made of it, because a count that high in one spot is a reading of a lawn.</p>
 <p>If a well is judged wrongly, the figures the rules divide are in every row of the results, so you can read
 off where the threshold should sit instead of guessing:</p>
 <pre>df["merged_share"] = df.merged_blobs / df.particles.clip(lower=1)
@@ -375,28 +415,37 @@ a missed colony can be added back by hand but a false one has to be spotted firs
 <p>In the folder you chose, per run:</p>
 <ul>
 <li>one <strong>receipt JPEG</strong> per plate, named after the image plus the suffix;</li>
-<li>a <strong>CSV</strong> stamped with the date and time, so a second pass never overwrites the first.</li>
+<li><strong>one CSV</strong>, stamped with the date and time, so a second pass never overwrites the first.</li>
 </ul>
-<p>The counts file records the result <strong>and every setting that produced it</strong>.
-<span class="mono">colonies</span> is the final number; <span class="mono">auto_colonies</span> is what the tool
-made of it before any hand correction.</p>
 
 <table>
 <tr><th style="width:15em">File</th><th>Holds</th></tr>
-<tr><td class="n"><span class="mono">Circus-counts_</span>&hellip;<span class="mono">.csv</span></td><td>One row per plate</td></tr>
-<tr><td class="n"><span class="mono">Gridiron-wells_</span>&hellip;<span class="mono">.csv</span></td><td><strong>One row per well per plate</strong>, settings on every row. Written as each plate is accepted, so an interrupted batch still leaves its finished plates on disk. <strong>This is the one to read into pandas.</strong></td></tr>
-<tr><td class="n"><span class="mono">Gridiron-matrix_</span>&hellip;<span class="mono">.csv</span></td><td>Wells down, images across — for reading and for pasting into a notebook. Can only be written once the batch is over, since each image is a column, so a crash loses it while the long file survives.</td></tr>
+<tr><td class="n"><span class="mono">Circus-counts_</span>&hellip;<span class="mono">.csv</span></td><td>One row per plate, with every setting that produced it</td></tr>
+<tr><td class="n"><span class="mono">Gridiron-wells_</span>&hellip;<span class="mono">.csv</span></td><td><strong>One row per well per plate</strong>, in the columns you ticked. Written as each plate is accepted, so an interrupted batch still leaves its finished plates on disk</td></tr>
 </table>
 
-<p>Per well, the long file records <span class="mono">colonies</span> (a number, or <span class="mono">N/A</span>),
-<span class="mono">countable</span> (the same fact as 0/1, so a numeric read needs no string handling),
-<span class="mono">auto_colonies</span> (what a refused well <em>would</em> have reported, kept rather than thrown
-away), <span class="mono">particles</span>, <span class="mono">merged_blobs</span>,
-<span class="mono">well_scale_colonies</span> and <span class="mono">largest_clump</span>.
-<span class="mono">particles_outside_wells</span> is per plate: how many fell in a gap, in the border, or off
-the grid.</p>
+<p>Gridiron writes <strong>one file, not two</strong>. There is no separate matrix file: a wells-down,
+images-across layout could only be written once the whole batch was over, since each image is a column, so a
+crash lost it — and a pivot gets it back from the long file in one line:</p>
+<pre>df.pivot(index="well", columns="image", values="colonies")</pre>
+
+<p><span class="mono">colonies</span> is the final number for the well, or <span class="mono">N/A</span>;
+<span class="mono">auto_colonies</span> is what the tool made of it before any hand correction, kept for a
+refused well rather than thrown away. <span class="mono">countable</span> is the same fact as 0/1, so a numeric
+read needs no string handling. Then come the figures the refusal rules divide —
+<span class="mono">particles</span>, <span class="mono">merged_blobs</span>,
+<span class="mono">largest_footprint_share</span>, <span class="mono">well_scale_colonies</span>,
+<span class="mono">largest_clump</span> — the <span class="mono">override</span> column recording any well you
+overruled by hand, and the settings of the run. <span class="mono">particles_outside_wells</span> is per plate:
+how many fell in a gap, in the border, or off the grid.</p>
+<p><strong>Only the columns you ticked are written</strong>, and the four that always start ticked are
+<span class="mono">image</span>, <span class="mono">well</span>, <span class="mono">colonies</span> and
+<span class="mono">notes</span>. Everything in the paragraph above is on the results-columns screen, behind the
+advanced tick box.</p>
 
 <pre>df[df.countable == 1].colonies.astype(int)</pre>
+<p>That line, and the diagnostic ones earlier, need the columns they name to have been ticked for the run that
+wrote the file.</p>
 
 <h2>If something looks wrong</h2>
 <table>
@@ -406,7 +455,10 @@ the grid.</p>
 <tr><td>Small colonies vanish after thresholding</td><td>Smallest colony again: the blur and Open are scaled to it, and a figure set too high erases them.</td></tr>
 <tr><td>Single round colonies read as <span class="mono">(+2)</span></td><td>The colony scale is too low — usually debris setting it. Raise the smallest-colony size so the debris cannot contribute, and check <span class="mono">plate_scale_colonies</span>.</td></tr>
 <tr><td>A well's count looks halved</td><td>A lone merged pair set that well's scale. Raise <em>round colonies needed</em> to 2 or 3.</td></tr>
-<tr><td>Wells refused that you wanted counted</td><td><em>Force to count</em> at step 5 for this plate; <span class="mono">merged_share</span> and <span class="mono">largest_footprint_share</span> to retune the batch.</td></tr>
+<tr><td>Wells refused that you wanted counted</td><td><em>Force to count</em> at step 5 for this plate; <span class="mono">merged_share</span> and <span class="mono">largest_footprint_share</span> to retune the batch. If the counts were high rather than merged, it is the <strong>colony ceiling</strong> — 35 by default, on the first screen.</td></tr>
+<tr><td>A well with growth in it that is plainly not colonies</td><td><em>Force to 0</em> at step 5. That is a real zero, which neither of the other two fields can say.</td></tr>
+<tr><td>A column you wanted is not in the CSV</td><td>It was not ticked on the <strong>results columns</strong> screen, which is behind <em>Change the advanced settings</em>. It cannot be recovered from the receipt — the run has to be repeated.</td></tr>
+<tr><td>Every plate comes up already rotated</td><td>Intended: step 1 carries the last plate's angle forward. The board says how much, and a line you draw adds to it, so you only correct what is left over.</td></tr>
 <tr><td>Growth counted nowhere</td><td>It fell in a gap, in the border, or off the grid — see <span class="mono">particles_outside_wells</span>. Redo step 2 with the box further out.</td></tr>
 <tr><td>Reflections counted as colonies</td><td>Raise Open iterations, or tighten the rim-streak settings (Circus).</td></tr>
 <tr><td>Points you added disappeared</td><td>You deleted an outline after adding them. Remove first, then add.</td></tr>

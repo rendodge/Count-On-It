@@ -8,7 +8,7 @@ WHAT IS IN THIS FOLDER
 ----------------------
 
    Count-On-It/              the two macros - this is the folder you install
-   COUNT-ON-IT-Manual.pdf    how to use them, 10 pages
+   COUNT-ON-IT-Manual.pdf    how to use them, 12 pages
    README-FIRST.txt          this file
 
 
@@ -85,6 +85,13 @@ Read the "Quick start" box and "The one setting that matters" in the manual
 before your first batch. The short version: the SMALLEST COLONY size drives
 everything downstream, and it is an AREA, not a diameter. If colonies you can
 plainly see are not being counted, that is the first thing to check.
+
+You get one receipt JPEG per plate and one CSV per run. Gridiron's CSV holds
+four columns to begin with - image, well, colonies, notes. The other
+thirty-five, which record every setting that produced the number, are ticked
+on the "results columns" screen, reached by ticking "Change the advanced
+settings" on the first one. A column you did not record cannot be recovered
+afterwards, so if the numbers are going into an analysis, tick generously.
 
 
 UPDATING

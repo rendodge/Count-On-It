@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COUNT ON-IT — colony counting for Fiji</title>
+<meta name="description" content="Two Fiji/ImageJ macros that count bacterial colonies: Circus for round plates, Gridiron for rectangular arrays, well by well.">
+<style>
+:root { --ink: #26251F; --dim: #5F5E5A; --green: #0F6E56; --rule: #DEDCD3; --wash: #F6F5F0; }
+
+* { box-sizing: border-box; }
+body {
+  font: 16px/1.6 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: var(--ink); background: #fff;
+  max-width: 44em; margin: 0 auto; padding: 3rem 1.6rem 5rem;
+}
+
+h1 { font-size: 2.6em; margin: 0 0 .1em; letter-spacing: -0.02em; }
+h2 {
+  font-size: 1.3em; margin: 2.6em 0 .6em;
+  padding-bottom: .25em; border-bottom: 2px solid var(--green); color: var(--green);
+}
+p { margin: 0 0 .9em; }
+a { color: var(--green); }
+
+.lede { color: var(--dim); font-size: 1.1em; margin-bottom: .2em; }
+.fish { font-family: "SF Mono", Menlo, monospace; color: var(--green); letter-spacing: .5px; margin-bottom: 2.4em; }
+.mono, code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; }
+
+/* The two things a visitor is here for. */
+.actions { display: flex; flex-wrap: wrap; gap: .7rem; margin: 0 0 1.4em; }
+.btn {
+  display: inline-block; text-decoration: none; font-weight: 600;
+  padding: .6em 1.1em; border-radius: 5px; border: 1.5px solid var(--green);
+}
+.btn.solid { background: var(--green); color: #fff; }
+.btn.hollow { color: var(--green); }
+
+table { border-collapse: collapse; width: 100%; margin: 0 0 1.2em; }
+th, td { text-align: left; vertical-align: top; padding: .5em .8em .5em 0; border-bottom: 1px solid var(--rule); }
+th { color: var(--dim); font-size: .9em; }
+
+pre {
+  background: var(--wash); border-left: 3px solid var(--green);
+  padding: .8em 1em; overflow-x: auto; font-size: .88em; line-height: 1.5;
+}
+
+.note { background: #FFF6E5; border-left: 3px solid #A37200; padding: .8em 1em; margin: 0 0 1.2em; }
+
+footer { margin-top: 3.5em; padding-top: .8em; border-top: 1px solid var(--rule); font-size: .88em; color: var(--dim); }
+
+@media (max-width: 34em) {
+  body { font-size: 15px; padding: 1.8rem 1.1rem 3rem; }
+  h1 { font-size: 2em; }
+}
+</style>
+</head>
+<body>
+
+<h1>COUNT ON-IT</h1>
+<p class="lede">Colony counting for Fiji. Version 3.0.1 — Ren Dodge, Ludington Lab.</p>
+<p class="fish">&gt;&lt;((( &deg;&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;&deg; )))&gt;&lt;</p>
+
+<p>Two ImageJ macros that count bacterial colonies from an ordinary photograph of a plate. They do not guess
+what a colony is — you tell them, once, by drawing an oval round the smallest thing you would count, and
+everything downstream is derived from that one measurement. Every count can be corrected by hand before it is
+written, and each plate leaves a <strong>receipt</strong>: the photograph with the counting drawn over it, so a
+number can be checked against the image it came from months later.</p>
+
+<div class="actions">
+  <a class="btn solid" href="manual.html">Read the manual</a>
+  <a class="btn hollow" href="https://github.com/rendodge/Count-On-It">Source on GitHub</a>
+</div>
+
+<h2>Which one</h2>
+<table>
+<tr><th style="width:7em">Tool</th><th>Counts</th><th>Reports</th></tr>
+<tr><td><strong>Circus</strong></td><td>Colonies on a round plate — a standard 88&nbsp;mm petri dish</td><td>one number per plate</td></tr>
+<tr><td><strong>Gridiron</strong></td><td>Colonies arrayed in a rectangular grid of wells or spots, up to 16&nbsp;&times;&nbsp;26</td><td>one number <strong>per well</strong></td></tr>
+</table>
+<p>Gridiron straightens and crops the photograph itself, as its first two steps. There is no separate cropping
+tool.</p>
+
+<h2>Installing</h2>
+<p>About five minutes. No build step and no dependencies beyond Fiji itself — each macro is a single
+self-contained file.</p>
+<ol>
+<li>Get <a href="https://fiji.sc">Fiji</a>, if you do not have it. <strong>ImageJ 1.53 or newer</strong> is
+needed; current Fiji ships 1.54p.</li>
+<li>Put both macros in a folder called <span class="mono">Count-On-It</span> inside Fiji's
+<span class="mono">plugins</span> folder:
+<pre>Fiji.app/plugins/Count-On-It/
+    Circus_.ijm
+    Gridiron_.ijm</pre>
+<strong>Keep the trailing underscores</strong> — ImageJ uses them to decide a file is a plugin, and turns them
+into spaces in the menu.</li>
+<li><strong>Help ▸ Refresh Menus</strong>, or restart Fiji.</li>
+<li><strong>Plugins ▸ Count-On-It</strong> now lists <em>Circus</em> and <em>Gridiron</em>.</li>
+</ol>
+<p>The built macros are
+<a href="https://github.com/rendodge/Count-On-It/tree/main/src">in the repository</a>; build them from
+<span class="mono">src/</span> with <span class="mono">python3 build.py</span>, which splices the shared library
+into each tool.</p>
+
+<div class="note">
+<p style="margin:0"><strong>ImageJ cannot read HEIC</strong>, the format iPhones use by default, so a folder of
+photos straight off a phone looks <em>empty</em> to both tools. Convert to JPEG or TIFF first — on a Mac, select
+them in Finder and use <em>Quick Actions ▸ Convert Image</em>. The manual gives a one-line Terminal command for
+a whole folder, and the phone setting that stops the problem at source.</p>
+</div>
+
+<h2>The setting that matters</h2>
+<p><strong>Smallest colony</strong>, and it is an <strong>area</strong>, not a diameter: a colony 25&nbsp;px
+across is about 490&nbsp;px of area. If colonies you can plainly see are not being counted, that is the first
+thing to check. It does three jobs at once — anything smaller counts for nothing, nothing smaller can set the
+colony scale, and the smoothing is scaled to it, so telling the tool your colonies are small stops it
+smoothing them away.</p>
+<p>The manual explains the rest: how a clump of merged colonies becomes a number, when a well is refused as
+<span class="mono">N/A</span> and why, how to overrule any of it by hand, and what every column of the results
+file means.</p>
+
+<footer>
+COUNT ON-IT — Ren Dodge, Ludington Lab. Needs ImageJ 1.53 or newer; developed and tested on Fiji's bundled
+1.54p. Questions, or a plate it gets wrong: open an
+<a href="https://github.com/rendodge/Count-On-It/issues">issue</a> with the photograph and the receipt.
+</footer>
+
+</body>
+</html>

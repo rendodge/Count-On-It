@@ -66,6 +66,38 @@ td.n { white-space: nowrap; }
 
 footer { margin-top: 20pt; padding-top: 6pt; border-top: 0.5pt solid #DEDCD3; font-size: 8.5pt; color: #8A8880; }
 .pagebreak { break-before: page; }
+
+/* Everything above is for the printed PDF, which is what this file is
+   normally used for. Below is for the same file read in a browser, served by
+   GitHub Pages - laid out for a screen rather than US Letter. It is a @media
+   screen block so the print output is untouched: reprinting after it was added
+   gave all 53 content streams identical to the reprint before, the embedded
+   creation date being the only difference in the file. */
+@media screen {
+  body {
+    font-size: 16px; line-height: 1.6;
+    max-width: 44em; margin: 0 auto; padding: 3rem 1.6rem 5rem;
+    background: #fff;
+  }
+  /* Point sizes are print units; on screen they come out small and all of a
+     muchness. Scaled to the body text instead. */
+  h1 { font-size: 2.4em; }
+  h2 { font-size: 1.4em; margin-top: 2.4em; }
+  h3 { font-size: 1.1em; }
+  code, kbd, .mono, pre { font-size: 0.86em; }
+  table { font-size: 0.94em; }
+  footer { font-size: 0.85em; margin-top: 3em; }
+  /* A page break means nothing on a screen, but the rules either side of it
+     were carrying the visual separation, so keep that. */
+  .pagebreak { break-before: auto; }
+  pre { overflow-x: auto; }
+  /* A narrow window would otherwise cut the wider tables off at the edge. */
+  table { display: block; overflow-x: auto; }
+}
+@media screen and (max-width: 34em) {
+  body { font-size: 15px; padding: 1.6rem 1.1rem 3rem; }
+  h1 { font-size: 1.9em; }
+}
 </style>
 </head>
 <body>

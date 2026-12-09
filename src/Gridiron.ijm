@@ -50,6 +50,8 @@
 
 BAND      = 200;    // px of black band under the receipt image
 MIN_BOX   = 50;     // px; a rectangle smaller than this is a slip of the mouse
+BOX_INSET = 100;    // px; the margin the step-2 box starts with, so its handles
+                    // are reachable instead of being jammed against the frame
 MIN_LINE  = 20;     // px; shorter than this is a slip, not a straightening line
 
 // --------------------------------------------------------------- parameters --
@@ -373,6 +375,7 @@ coiDockRight("results", 0.68);
 seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // rectangle, carried on
 gridX = 0; gridY = 0;                            // grid origin in the margined frame
 seedLine = newArray(0);                          // straightening line, carried on
+seedAngle = 0;                                   // degrees already applied, carried on
 lowCut = -1; highCut = -1;
 notes  = "";
 grand  = 0;
@@ -925,12 +928,29 @@ function straightenPanel(label){
 	// a pause part way through drawing a line looks exactly like a finished
 	// one. The release edge has no such ambiguity.
 	setTool("line");
+
+	// A batch is one tray photographed over and over, so the SECOND plate is
+	// almost always off by what the first one was off by. Apply that turn
+	// before the operator sees the plate: most images then need SPACE alone,
+	// and the ones that do not are corrected from close by rather than from
+	// scratch. The angles add up, so a correction here is a correction to the
+	// carried figure, not a replacement for it.
+	applied = 0;
+	carried = 0;
+	if(seedAngle != 0){
+		run("Rotate... ",
+		    "angle=" + seedAngle + " interpolation=Bilinear enlarge");
+		wait(100);
+		coiPlaceImage(IMAGE_WIDTH);
+		applied = seedAngle;
+		carried = seedAngle;
+	}
+
 	if(seedLine.length == 4)
 		makeLine(seedLine[0], seedLine[1], seedLine[2], seedLine[3]);
 
 	wasDown = false;
 	tick    = 0;
-	applied = 0;
 	drawn   = false;
 	status  = "GRIDIRON " + label + ": line along a straight edge, then SPACE";
 
@@ -977,6 +997,8 @@ function straightenPanel(label){
 			}
 
 			note = "   Nothing turned yet.";
+			if(carried != 0)
+				note = "   Carried " + d2s(carried, 1) + " from the last plate.";
 			if(turned != 0)  note = "   Turned " + d2s(turned, 1) + " degrees.";
 			if(applied != 0) note = note + "  Total " + d2s(applied, 1) + ".";
 
@@ -1004,6 +1026,11 @@ function straightenPanel(label){
 		wait(20);
 	}
 
+	// What the NEXT plate starts from: everything this one ended up turned by,
+	// the carried part included. Set on the way out rather than as it is
+	// applied, so abandoning a plate mid-straighten carries nothing forward.
+	seedAngle = applied;
+
 	// NOT closed here: step 2 rewrites the same board. Closing it between the
 	// two would flicker, and would lose the spot if the operator had dragged
 	// it somewhere they preferred.
@@ -1024,7 +1051,16 @@ function gridPanel(label){
 	// looks exactly like a finished one.
 	getDimensions(iw, ih, ich, isl, ifr);
 	if(seedW <= 0){
-		makeRectangle(0, 0, iw, ih);
+		// The box used to start as the whole frame, which has two problems:
+		// its handles sit on the edge of the image where they are awkward to
+		// grab, and a full-frame box says nothing about the shape you are
+		// looking for. It now starts inset and at the ARRAY'S OWN proportion -
+		// cols:rows, so the default 8 x 12 gives the 4:6 shape of the tray -
+		// which usually needs nudging rather than drawing.
+		aspect = 1;
+		if(rows > 0) aspect = cols / rows;
+		seed = gridSeedBox(iw, ih, BOX_INSET, aspect, MIN_BOX);
+		makeRectangle(seed[0], seed[1], seed[2], seed[3]);
 	} else {
 		bx = maxOf(0, minOf(seedX, iw - 1));
 		by = maxOf(0, minOf(seedY, ih - 1));
@@ -1333,6 +1369,49 @@ function gridHeader(){
 	names = gridColumnNames();
 	h = gridJoin(names, COL_KEEP);
 	return h;
+}
+
+function gridSeedBox(iw, ih, inset, aspect, minBox){
+	// The step-2 rectangle a plate starts with: the largest box of the given
+	// width:height proportion that fits inside the image with `inset` pixels
+	// clear on every side, centred.
+	//
+	// Pure arithmetic, deliberately: the drawing half cannot be tested - there
+	// is no image headless - and keeping the two together meant neither was.
+	// `minBox` is passed in rather than read from MIN_BOX: that is a constant
+	// in the tool BODY, and the test suite splices in the functions only, so a
+	// function reaching for it is undefined the moment it is tested.
+	// Returns (x, y, w, h).
+	if(iw <= 0) return newArray(0, 0, 0, 0);
+	if(ih <= 0) return newArray(0, 0, 0, 0);
+	if(aspect <= 0) aspect = 1;
+
+	room = inset;
+	// An image too small to inset at all keeps the whole frame rather than
+	// collapsing to nothing. Half the SHORT side is the most that can come off
+	// each edge and still leave something in the middle.
+	if(room < 0) room = 0;
+	shortest = minOf(iw, ih);
+	if(room * 2 > shortest - minBox) room = maxOf(0, floor((shortest - minBox) / 2));
+
+	availW = iw - 2 * room;
+	availH = ih - 2 * room;
+	if(availW < minBox) availW = iw;
+	if(availH < minBox) availH = ih;
+
+	// Fit the proportion inside what is available: whichever dimension runs
+	// out first decides the size.
+	w = availW;
+	h = w / aspect;
+	if(h > availH){
+		h = availH;
+		w = h * aspect;
+	}
+	w = floor(w);
+	h = floor(h);
+	x = floor((iw - w) / 2);
+	y = floor((ih - h) / 2);
+	return newArray(x, y, w, h);
 }
 
 function gridColumnNames(){

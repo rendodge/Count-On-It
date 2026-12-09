@@ -156,7 +156,15 @@ way through a drag.
 
 **Straightening and cropping are part of counting now**, not a separate tool.
 Step 1 levels the plate — the image turns **as you release the mouse**, so
-your line points *left to right*. Drawing the same edge right-to-left flips it
+your line points *left to right*.
+
+**The turn carries to the next plate.** A batch is one tray photographed over
+and over, so the second plate is almost always off by what the first one was
+off by. That angle is applied before you see the plate, and the board says so
+(*"Carried 2.3 from the last plate"*). Most images then need SPACE alone, and
+the rest are corrected from close by rather than from scratch — a line you draw
+adds to the carried figure rather than replacing it. It is set on the way out
+of the step, so abandoning a plate part way carries nothing forward. Drawing the same edge right-to-left flips it
 180, which is the quick way to right an upside-down photograph. An
 already-level line, or none at all, turns nothing, so SPACE alone skips it.
 Step 2's rectangle then does the cropping.
@@ -239,8 +247,17 @@ the cursor half way through a drag. The preview shows the grid only — the row
 and column labels belong in the black margin, which does not exist until after
 the crop.
 
-The rectangle defaults to the **whole image**, so on a plate already filling
-the frame SPACE alone accepts it. A box you adjust carries to the next image.
+The rectangle starts **inset 100 px from every edge and at the array's own
+proportion** — `cols:rows`, so the default 8 × 12 tray gives the 4:6 shape you
+are looking for — centred in the frame. A full-frame box put its handles on the
+edge of the image where they are awkward to grab, and said nothing about the
+shape being aimed at. A box you adjust carries to the next image, so the seed
+shape only matters for the first one.
+
+The arithmetic is `gridSeedBox`, split out from the drawing so it can be
+tested: a frame too small to take the inset keeps a usable box rather than
+collapsing, and a nonsense proportion falls back to square rather than dividing
+by zero.
 
 **Gap 0.005, border 1 px.** The gap is a *fraction of the array width*, not an
 absolute: a plate photographed closer has the same gap as a proportion and a
@@ -574,6 +591,13 @@ run("Rotate... ", "angle=angle ...")   // variables are NOT substituted in
                                        // option strings - the command gets the
                                        // literal text and falls back to a
                                        // remembered value, silently
+f(a >= b)                              // a comparison as an ARGUMENT:
+                                       // "')' expected". `if` and `while` take
+                                       // a condition; a call does not. Caught
+                                       // only after it had cost two runs.
+newArray(strfn(), "a")                 // a string-returning function in
+                                       // newArray's FIRST slot is parsed
+                                       // numerically. A later slot is fine.
 v = strfn() + "a"                      // an expression that STARTS with a
 if(strfn() == "S")                     // string-returning user function is
 return strfn() + "a"                   // parsed numerically:
@@ -591,7 +615,7 @@ return userfn()                        // a return expression is parsed in
 Write them as `"angle=" + angle`, `"" + strfn() + "a"` (or assign first),
 `t = t + userfn()`, and `v = userfn(); return v;`.
 
-Four more the linters do **not** catch, found by the tests. Each is silent or
+Three more the linters do **not** catch, found by the tests. Each is silent or
 misleading rather than loud, so they are worth knowing by heart:
 
 ```ijm
@@ -604,8 +628,8 @@ v = "" + a + b + c            // with a, b, c numeric this ADDS. The leading
                               // "" does not carry along the expression.
 newArray(n)                   // n ZEROS, not one element holding n.
                               // newArray(-50) is a negative array size.
-f(x >= 0)   split(s, ",")[2]  // IJ1 takes neither a comparison as an argument
-                              // nor an index on a call. Assign first.
+split(s, ",")[2]              // IJ1 will not take an index on a call.
+                              // Assign first.
 ```
 
 ### Two limitations of the tests

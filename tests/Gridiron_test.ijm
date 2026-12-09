@@ -185,6 +185,61 @@ check("comma in the filename is quoted", has(raw[1], "\"plate, one.jpg\""), 1);
 check("comma in the note is quoted", has(raw[1], "\"a note, with a comma\""), 1);
 notes = "plain";
 
+// -- the rectangle a plate starts with ----------------------------------------
+// Inset on every side, at the array's proportion, centred. The drawing half
+// cannot be reached headlessly; this is the half that can.
+b = gridSeedBox(4000, 3000, 100, 12.0 / 8.0, 50);   // the default 8 x 12 tray
+// Assigned first: IJ1 will not take a comparison as a function argument.
+inL = b[0] >= 100;
+inT = b[1] >= 100;
+inR = b[0] + b[2] <= 3900;
+inB = b[1] + b[3] <= 2900;
+check("seed box is inset on the left", inL, 1);
+check("seed box is inset on the top", inT, 1);
+check("seed box clears the right edge", inR, 1);
+check("seed box clears the bottom edge", inB, 1);
+check("seed box keeps the 4:6 proportion", d2s(b[2] / b[3], 2), "1.50");
+// Centred to the pixel, give or take one: an odd leftover cannot be split
+// evenly between the two margins, so the far side keeps the spare pixel.
+offH = abs(b[0] - (4000 - (b[0] + b[2])));
+offV = abs(b[1] - (3000 - (b[1] + b[3])));
+centredH = offH <= 1;
+centredV = offV <= 1;
+check("seed box is centred horizontally", centredH, 1);
+check("seed box is centred vertically", centredV, 1);
+
+// Height-limited: a wide frame cannot use all its width at this proportion.
+b = gridSeedBox(4000, 1000, 100, 1.5, 50);
+check("a wide frame is limited by its height", b[3], 800);
+check("and keeps the proportion", b[2], 1200);
+
+// Width-limited, the other way round.
+b = gridSeedBox(1000, 4000, 100, 1.5, 50);
+check("a tall frame is limited by its width", b[2], 800);
+check("tall frame keeps the proportion", d2s(b[2] / b[3], 2), "1.50");
+
+// A square proportion on a square frame is the inset square.
+b = gridSeedBox(1000, 1000, 100, 1.0, 50);
+check("square in square", b[2], 800);
+check("square is square", b[3], 800);
+
+// An image too small to take the inset keeps a usable box rather than
+// collapsing to nothing - the inset is a convenience, not a constraint.
+b = gridSeedBox(150, 150, 100, 1.0, 50);
+big = b[2] >= 50;
+fits = b[0] + b[2] <= 150;
+check("a tiny image still gets a box", big, 1);
+check("and it fits inside the frame", fits, 1);
+
+// Degenerate inputs return zeros rather than a negative rectangle.
+b = gridSeedBox(0, 500, 100, 1.5, 50);
+check("no width, no box", b[2], 0);
+b = gridSeedBox(500, 0, 100, 1.5, 50);
+check("no height, no box", b[3], 0);
+// A nonsense proportion falls back to square rather than dividing by zero.
+b = gridSeedBox(1000, 1000, 100, 0, 50);
+check("a zero proportion is treated as square", b[2], b[3]);
+
 // -- which columns reach the file ---------------------------------------------
 // The matrix file is gone; what replaced it is a mask over the one file, so
 // the mask is what gets tested. Header and row are built from the same array

@@ -266,6 +266,72 @@ def lint_expression_starts(text: str, label: str) -> list:
     return problems
 
 
+# `if`, `while` and `for` take a condition; everything else that looks like a
+# call takes arguments, and IJ1 will not parse a comparison as one.
+CONTROL = {"if", "while", "for", "switch", "case", "return"}
+CALL_OPEN = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
+COMPARE = re.compile(r'(?<![<>=!])(<=|>=|==|!=|<|>)(?!=)')
+
+
+def lint_comparison_args(text: str, label: str) -> list:
+    """A comparison passed as a function argument.
+
+        check("fits", b[0] + b[2] <= 150, 1);     // "')' expected"
+
+    IJ1 takes neither a comparison as an argument nor an index on a call.
+    Assign it first. Listed for a long time as a trap the linters did NOT
+    catch; it has now cost two runs, so it is caught.
+
+    Only the TOP level of the argument list is examined, so a comparison
+    safely nested in a sub-expression's own parentheses is left alone.
+    """
+    flat = strip_comments_block(text)
+    problems = []
+    for m in CALL_OPEN.finditer(flat):
+        if m.group(1) in CONTROL:
+            continue
+        span = split_args(flat, m.end() - 1)
+        if not span:
+            continue
+        inner = flat[m.end():span[1] - 1]
+        # Blank the CONTENTS of string literals first. Several messages here
+        # read "Help > Update ImageJ...", and that > is text, not an operator -
+        # it was the rule's first false positive.
+        bare, in_str, esc = [], False, False
+        for ch in inner:
+            if esc:
+                esc = False
+                bare.append(" " if in_str else ch)
+                continue
+            if ch == "\\" and in_str:
+                esc = True
+                bare.append(" ")
+                continue
+            if ch == '"':
+                in_str = not in_str
+                bare.append('"')
+                continue
+            bare.append(" " if in_str else ch)
+        inner = "".join(bare)
+        # Blank out anything in deeper parentheses or brackets: a comparison
+        # down there is its own expression and parses fine.
+        top, depth = [], 0
+        for ch in inner:
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth -= 1
+            top.append(" " if depth > 0 else ch)
+        hit = COMPARE.search("".join(top))
+        if hit:
+            line = flat[: m.start()].count("\n") + 1
+            problems.append(
+                f"{label}:{line}: {m.group(1)}(...) is passed a comparison "
+                f"('{hit.group(1)}'). IJ1 will not parse one as an argument and "
+                f"fails with \"')' expected\". Assign it to a variable first."
+            )
+    return problems
+
 NEWARRAY = re.compile(r'\bnewArray\s*\(')
 
 
@@ -680,6 +746,7 @@ def main():
         problems += lint_nested_calls(text, tool.stem)
         problems += lint_expression_starts(text, tool.stem)
         problems += lint_newarray_strings(text, tool.stem)
+        problems += lint_comparison_args(text, tool.stem)
         problems += lint_compound_assign(text, tool.stem)
         problems += lint_return_call(text, tool.stem)
         problems += lint_dialog_order(text, tool.stem)

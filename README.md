@@ -595,6 +595,9 @@ f(a >= b)                              // a comparison as an ARGUMENT:
                                        // "')' expected". `if` and `while` take
                                        // a condition; a call does not. Caught
                                        // only after it had cost two runs.
+a[i] = b[i] == 1;                      // a comparison assigned into an array
+                                       // ELEMENT stops the macro. Assigned to
+                                       // a plain variable it is fine.
 newArray(strfn(), "a")                 // a string-returning function in
                                        // newArray's FIRST slot is parsed
                                        // numerically. A later slot is fine.

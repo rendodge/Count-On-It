@@ -213,7 +213,12 @@ if(advanced){
 	colNames = gridColumnNames();
 	colNow   = gridColumnKeep(colWanted);
 	colTicks = newArray(colNames.length);
-	for(i = 0; i < colNames.length; i++) colTicks[i] = colNow[i] == 1;
+	// Not colTicks[i] = colNow[i] == 1: IJ1 will not take a comparison assigned
+	// into an array element, and the macro stops here.
+	for(i = 0; i < colNames.length; i++){
+		colTicks[i] = false;
+		if(colNow[i] == 1) colTicks[i] = true;
+	}
 	Dialog.create("GRIDIRON - results columns");
 		Dialog.addMessage("Columns in the results file:", 12, "#0F6E56");
 		Dialog.addCheckboxGroup(13, 3, colNames, colTicks);

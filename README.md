@@ -498,6 +498,12 @@ Gridiron writes **one** file per run:
   each plate is accepted, so an interrupted batch still leaves its finished
   plates on disk.
 
+With *Method* set to **grid only** nothing is counted: the plate is straightened,
+cropped, gridded and stamped with the band, then step 3 of 3 takes a note or
+starts the plate over. It writes `Gridiron-grids_YYYYMMDD-HHMMSS.csv` instead,
+one row per plate, and adds `-grid` to the image name so a counted receipt of
+the same plate is never overwritten.
+
 **Which columns it has is yours to choose.** The advanced screen is followed by
 a second short screen of checkboxes, one per column. Four are ticked by
 default — `image`, `well`, `colonies`, `notes` — which is what a counting run
@@ -595,6 +601,11 @@ f(a >= b)                              // a comparison as an ARGUMENT:
                                        // "')' expected". `if` and `while` take
                                        // a condition; a call does not. Caught
                                        // only after it had cost two runs.
+seedAngle = applied;                   // inside a function this makes a LOCAL
+                                       // variable unless the name was declared
+                                       // with `var`. Reading a plain top-level
+                                       // variable works, so it looks fine. NOT
+                                       // caught by the linter.
 a[i] = b[i] == 1;                      // a comparison assigned into an array
                                        // ELEMENT stops the macro. Assigned to
                                        // a plain variable it is fine.

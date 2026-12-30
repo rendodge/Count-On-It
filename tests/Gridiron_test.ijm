@@ -299,6 +299,27 @@ COL_KEEP = gridColumnKeep("notes,well");
 h = gridHeader();
 check("selection order does not matter", h, "well,notes");
 
+// -- grid only ------------------------------------------------------------------
+// One row per plate, and the header has to name every value in it. `notes` is
+// last and is quoted when it holds a comma, so the row is read back by a plain
+// split only once the note has none.
+kept  = notes;
+notes = "smeared";
+h     = gridOnlyHeader();
+heads = split(h, ",");
+row   = gridOnlyRow("plate-one.jpg", "plate-one-COI-Receipt-grid.jpg");
+cells = split(row, ",");
+check("grid only: one value per column", cells.length, heads.length);
+check("grid only: the image is where it says", cells[2], "plate-one.jpg");
+shape = "" + cells[4] + "x" + cells[5];
+check("grid only: the grid is recorded", shape, "2x3");
+check("grid only: the note is last", cells[cells.length - 1], "smeared");
+notes = "a note, with a comma";
+row   = gridOnlyRow("plate-one.jpg", "r.jpg");
+check("grid only: a comma in a note is quoted",
+      has(row, "\"a note, with a comma\""), 1);
+notes = kept;
+
 // -- the per-well numbers on the receipt ---------------------------------------
 // Needs an image to draw on, but nothing interactive.
 newImage("receipt", "RGB black", 600, 400, 1);

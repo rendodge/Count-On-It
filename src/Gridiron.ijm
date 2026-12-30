@@ -54,6 +54,11 @@ BOX_INSET = 100;    // px; the margin the step-2 box starts with, so its handles
                     // are reachable instead of being jammed against the frame
 MIN_LINE  = 20;     // px; shorter than this is a slip, not a straightening line
 
+// Degrees the last plate was turned by, carried on. `var`, because
+// straightenPanel sets it: IJ1 lets a function READ a plain top-level variable
+// but an assignment there makes a local one, and the carried turn was lost.
+var seedAngle = 0;
+
 // --------------------------------------------------------------- parameters --
 
 coiRequireIJ(1.53);
@@ -126,7 +131,8 @@ Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
 	                 coiRecall("grid.channel", "grays"));
 	Dialog.addToSameRow();
-	Dialog.addChoice("Method:", newArray("watershed", "puddle"),
+	// "grid only" counts nothing: straighten, crop, grid, band, note.
+	Dialog.addChoice("Method:", newArray("watershed", "puddle", "grid only"),
 	                 coiRecall("grid.method", "watershed"));
 
 	Dialog.addString("Receipt suffix:", coiRecall("grid.suffix", "-COI-Receipt"), 14);
@@ -241,6 +247,10 @@ if(advanced){
 // the same mask - they cannot drift apart.
 COL_KEEP = gridColumnKeep(colWanted);
 
+gridOnly = 0;
+nSteps   = 6;
+if(method == "grid only"){ gridOnly = 1; nSteps = 3; }
+
 clumpMode = "typical";
 if(startsWith(clumpPick, "same well")) clumpMode = "local";
 
@@ -350,8 +360,17 @@ coiPrefSet("grid.outdir", outDir);
 // line of pandas:
 //     df.pivot(index="well", columns="image", values="colonies")
 stamp = coiFileStamp();
-csv   = coiUniquePath(outDir, "Gridiron-wells_" + stamp, ".csv");
-coiCsvStart(csv, gridHeader());
+if(gridOnly == 1){
+	// Nothing was counted, so there are no wells to list - a wells file full
+	// of zeros would read as a result. One row per plate instead, because the
+	// note on the band is cut short when it is long and has to be whole
+	// somewhere.
+	csv = coiUniquePath(outDir, "Gridiron-grids_" + stamp, ".csv");
+	coiCsvStart(csv, gridOnlyHeader());
+} else {
+	csv = coiUniquePath(outDir, "Gridiron-wells_" + stamp, ".csv");
+	coiCsvStart(csv, gridHeader());
+}
 
 
 // --------------------------------------------------------------- the batch --
@@ -379,8 +398,6 @@ coiDockRight("results", 0.68);
 
 seedX = -1; seedY = -1; seedW = -1; seedH = -1;   // rectangle, carried on
 gridX = 0; gridY = 0;                            // grid origin in the margined frame
-seedLine = newArray(0);                          // straightening line, carried on
-seedAngle = 0;                                   // degrees already applied, carried on
 lowCut = -1; highCut = -1;
 notes  = "";
 grand  = 0;
@@ -390,6 +407,7 @@ for(n = 0; n < list.length; n++){
 
 	counter = "[" + (n+1) + "/" + list.length + "] ";
 	redo    = true;
+	notes   = "";
 
 	while(redo){
 		redo = false;
@@ -403,16 +421,19 @@ for(n = 0; n < list.length; n++){
 		coiPlaceImage(IMAGE_WIDTH);
 
 		title = getTitle();
-		notes = "";
+		// Grid only keeps a typed note through a start-over. A counting run
+		// cannot: the counter writes notes of its own ("no particles found")
+		// and a redo may make them untrue.
+		if(gridOnly == 0) notes = "";
 
 		// --- 1. straighten ---------------------------------------------------
 		// Was a separate tool. A plate photographed at an angle has to be
 		// levelled before a rectangular grid can sit on it, and running two
 		// tools over the same folder to do that was busywork.
-		straightenPanel(counter + list[n]);
+		straightenPanel(counter + list[n], nSteps);
 
 		// --- 2. the grid ------------------------------------------------------
-		box = gridPanel(counter + list[n]);
+		box = gridPanel(counter + list[n], nSteps);
 		run("Select None");
 		makeRectangle(box[0], box[1], box[2], box[3]);
 		run("Crop");
@@ -440,6 +461,51 @@ for(n = 0; n < list.length; n++){
 		gap   = coiGapPixels(gapFrac, gridW);
 		gridX = coiAddLabelMargin();
 		gridY = gridX;
+
+		// --- grid only: the plate is finished here ----------------------------
+		if(gridOnly == 1){
+			Overlay.remove;
+			makeRectangle(gridX, gridY, gridW, gridH);
+			coiDrawGrid(rows, cols, gap, border, "cyan");
+			run("Select None");
+			coiDrawWellLabels(rows, cols, gridX, gridY, gridW, gridH);
+			run("Set Scale...", "distance=" + gridW + " known=" + plateMM + " unit=mm");
+			coiStampReceipt(list[n], "Grid only   (" + rows + " x " + cols + " wells)", BAND);
+			coiPlaceImage(IMAGE_WIDTH);
+
+			coiPanelOpen("GRIDIRON", 3, nSteps, "Add a note, or start over",
+			    counter + list[n] + "\n" +
+			    "Straightened, cropped, and the grid is on.\n" +
+			    "Nothing is counted in grid only.\n \n" +
+			    "A note is printed bottom right on the band, and\n" +
+			    "saved in full in the grids file.\n \n" +
+			    "Start over reopens the photograph and goes back to\n" +
+			    "straightening. It begins from the turn and the box\n" +
+			    "you just used, so you only correct what was off.");
+			Dialog.addChoice("Next:", newArray("Continue", "Start over", "Save and exit"));
+			Dialog.addString("Notes:", notes, 24);
+			Dialog.show();
+			next  = Dialog.getChoice();
+			notes = Dialog.getString();
+			if(next == "Start over"){
+				redo = true;
+				continue;
+			}
+			coiStampNote(notes);
+
+			// "-grid" on the end, so this never overwrites the counted receipt
+			// of the same plate.
+			receipt = File.nameWithoutExtension + suffix + "-grid.jpg";
+			saveAs("Jpeg", outDir + receipt);
+			coiCsvAppend(csv, gridOnlyRow(list[n], receipt));
+			plates = plates + 1;
+			if(next == "Save and exit"){
+				run("Close All");
+				showStatus("GRIDIRON stopped after " + plates + " plate(s), grid only. Notes in " + csv);
+				exit();
+			}
+			continue;
+		}
 
 		// --- 3. what a colony is -------------------------------------------
 		// Typing a pixel area is guesswork, and getting it wrong is what made
@@ -908,7 +974,10 @@ for(n = 0; n < list.length; n++){
 }
 
 run("Close All");
-showStatus("GRIDIRON done - " + plates + " plate(s), " + grand + " colonies. Results in " + csv);
+if(gridOnly == 1)
+	showStatus("GRIDIRON done - " + plates + " plate(s), grid only. Notes in " + csv);
+else
+	showStatus("GRIDIRON done - " + plates + " plate(s), " + grand + " colonies. Results in " + csv);
 
 
 // tests/Gridiron_test.ijm splices in everything past the marker below, so the
@@ -919,7 +988,7 @@ showStatus("GRIDIRON done - " + plates + " plate(s), " + grand + " colonies. Res
 
 // ------------------------------------------------------------------ steps --
 
-function straightenPanel(label){
+function straightenPanel(label, steps){
 	// Step 1, live like step 2 and for the same reason: a dialog pauses the
 	// macro, and nothing can turn the plate while one is open.
 	//
@@ -951,9 +1020,6 @@ function straightenPanel(label){
 		carried = seedAngle;
 	}
 
-	if(seedLine.length == 4)
-		makeLine(seedLine[0], seedLine[1], seedLine[2], seedLine[3]);
-
 	wasDown = false;
 	tick    = 0;
 	drawn   = false;
@@ -981,9 +1047,6 @@ function straightenPanel(label){
 				// branch when dx is 0 - and would quarter-turn the plate.
 				if(a != 0){
 					if(coiLineLength(x1, y1, x2, y2) >= MIN_LINE){
-						// Carried to the next image BEFORE flattening, so a
-						// batch shot at one angle is levelled throughout.
-						seedLine = newArray(x1, y1, x2, y2);
 						run("Rotate... ",
 						    "angle=" + a + " interpolation=Bilinear enlarge");
 						wait(100);
@@ -1007,7 +1070,7 @@ function straightenPanel(label){
 			if(turned != 0)  note = "   Turned " + d2s(turned, 1) + " degrees.";
 			if(applied != 0) note = note + "  Total " + d2s(applied, 1) + ".";
 
-			coiBoardShow("GRIDIRON", 1, 6, "Straighten the plate", label,
+			coiBoardShow("GRIDIRON", 1, steps, "Straighten the plate", label,
 			    "   Drag along a straight edge of the array - the lid\n" +
 			    "   rim or the top row of wells, whichever is\n" +
 			    "   straighter. The plate turns as you let go.\n" +
@@ -1042,7 +1105,7 @@ function straightenPanel(label){
 	run("Select None");
 }
 
-function gridPanel(label){
+function gridPanel(label, steps){
 	// Step 2, and the one step that does NOT use the control panel.
 	//
 	// A dialog pauses the macro at Dialog.show(), so while one is open nothing
@@ -1105,7 +1168,7 @@ function gridPanel(label){
 					size = "   Box " + bw + " x " + bh + " px, gap " + gap + " px.";
 					if(bw < MIN_BOX || bh < MIN_BOX)
 						size = "   That box is too small.";
-					coiBoardShow("GRIDIRON", 2, 6, "Put the grid on the array",
+					coiBoardShow("GRIDIRON", 2, steps, "Put the grid on the array",
 					    label,
 					    "   Drag so the box covers the WHOLE array, edge\n" +
 					    "   wells included. The plate is cropped to it.\n" +
@@ -1117,7 +1180,7 @@ function gridPanel(label){
 					    " \n" + size);
 				}
 			} else {
-				coiBoardShow("GRIDIRON", 2, 6, "Put the grid on the array",
+				coiBoardShow("GRIDIRON", 2, steps, "Put the grid on the array",
 				    label,
 				    "   Drag a rectangle round the whole array.\n" +
 				    " \n" +
@@ -1374,6 +1437,22 @@ function gridHeader(){
 	names = gridColumnNames();
 	h = gridJoin(names, COL_KEEP);
 	return h;
+}
+
+function gridOnlyHeader(){
+	// Beside gridOnlyRow, so a test can hold the two together.
+	return "timestamp,version,image,receipt,grid_rows,grid_cols,grid_mm,notes";
+}
+
+function gridOnlyRow(image, receipt){
+	when  = coiStamp();
+	line  = coiCsvEscape(when);
+	line  = line + "," + coiVersion();
+	line  = line + "," + coiCsvEscape(image);
+	line  = line + "," + coiCsvEscape(receipt);
+	line  = line + "," + rows + "," + cols + "," + plateMM;
+	line  = line + "," + coiCsvEscape(notes);
+	return line;
 }
 
 function gridSeedBox(iw, ih, inset, aspect, minBox){

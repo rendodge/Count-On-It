@@ -193,7 +193,7 @@ laptop display:</p>
 <tr><td class="n">Smallest colony (px area)</td><td>300</td><td><strong>The setting that matters most.</strong> See below</td></tr>
 <tr><td class="n">set it by drawing</td><td>on</td><td>Offers step 3 on every plate so you can measure it instead of typing it</td></tr>
 <tr><td class="n">Channel</td><td>grays</td><td>Which channel to threshold</td></tr>
-<tr><td class="n">Method</td><td>watershed</td><td><em>watershed</em> splits touching colonies; <em>puddle</em> erodes speckle away and reinflates what survives, then takes a second threshold</td></tr>
+<tr><td class="n">Method</td><td>watershed</td><td><em>watershed</em> splits touching colonies; <em>puddle</em> erodes speckle away and reinflates what survives, then takes a second threshold; <em>grid only</em> counts nothing &mdash; see below</td></tr>
 <tr><td class="n">Receipt suffix</td><td>-COI-Receipt</td><td>Appended to each image name</td></tr>
 <tr><td class="n">Pause on each plate</td><td>on</td><td>Off runs the batch through without stopping to correct</td></tr>
 <tr><td class="n">Change the advanced settings</td><td>off</td><td>Tick to get the second screen</td></tr>
@@ -201,6 +201,19 @@ laptop display:</p>
 <p>Everything on the later screens keeps its remembered value unless you tick that box, so a normal run
 is one screen. Ticking it gives two more: the <strong>advanced</strong> settings described further on, and
 then <strong>results columns</strong>.</p>
+
+<h3>Grid only &mdash; no counting</h3>
+<p>Set <em>Method</em> to <strong>grid only</strong> for a straightened, cropped plate with the labelled grid and
+the information band on it, and no count. It has three steps: straighten and grid are steps 1 and 2 below,
+and the third asks for a note and what to do next.</p>
+<ul>
+<li><strong>Notes</strong> are printed bottom right on the band. A long one is cut short there.</li>
+<li><strong>Start over</strong> reopens the photograph at step 1. It begins from the turn and the box you just
+used, and keeps the note.</li>
+</ul>
+<p>Images are saved with <span class="mono">-grid</span> after the receipt suffix, so they never replace a
+counted receipt. In place of the wells file the run writes
+<span class="mono">Gridiron-grids_YYYYMMDD-HHMMSS.csv</span>, one row per plate, with each note in full.</p>
 
 <h3>Choosing the results columns</h3>
 <p>The third screen is thirty-nine checkboxes, one per column the results file can hold, and it is its own

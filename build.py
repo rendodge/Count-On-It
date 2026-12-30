@@ -332,6 +332,51 @@ def lint_comparison_args(text: str, label: str) -> list:
             )
     return problems
 
+
+ELEM_ASSIGN = re.compile(r'\]\s*=(?!=)')
+
+
+def lint_elem_compare(text: str, label: str) -> list:
+    """A comparison assigned into an array element.
+
+        ticks[i] = now[i] == 1;      // the macro stops with an error
+
+    The same comparison assigned to a plain variable is fine, which is what
+    makes this one easy to write. It reached a release: ticking "Change the
+    advanced settings" in Gridiron 3.0.1 ended the run.
+
+    Only the TOP level of the right-hand side is examined, so a comparison
+    nested in its own parentheses is left alone, as is one inside a string.
+    """
+    # Blank string contents a line at a time; IJ1 strings do not span lines.
+    flat = "\n".join(
+        STRING_LIT.sub(lambda s: '"' + " " * (len(s.group(0)) - 2) + '"', l)
+        for l in strip_comments_block(text).split("\n")
+    )
+    problems = []
+    for m in ELEM_ASSIGN.finditer(flat):
+        top, depth = [], 0
+        for ch in flat[m.end():]:
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth -= 1
+                if depth < 0:
+                    break              # closes something opened before the '='
+            elif ch in ";{}" and depth == 0:
+                break
+            top.append(" " if depth > 0 else ch)
+        hit = COMPARE.search("".join(top))
+        if hit:
+            line = flat[: m.start()].count("\n") + 1
+            problems.append(
+                f"{label}:{line}: an array element is assigned a comparison "
+                f"('{hit.group(1)}'). IJ1 will not parse that and the macro stops. "
+                f"Set the element to false, then to true inside an if."
+            )
+    return problems
+
+
 NEWARRAY = re.compile(r'\bnewArray\s*\(')
 
 
@@ -747,6 +792,7 @@ def main():
         problems += lint_expression_starts(text, tool.stem)
         problems += lint_newarray_strings(text, tool.stem)
         problems += lint_comparison_args(text, tool.stem)
+        problems += lint_elem_compare(text, tool.stem)
         problems += lint_compound_assign(text, tool.stem)
         problems += lint_return_call(text, tool.stem)
         problems += lint_dialog_order(text, tool.stem)

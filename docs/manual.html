@@ -347,6 +347,14 @@ No live steps, so every one of them uses the panel.</p>
 <strong>plate diameter in mm</strong> (88 by default) for the scale bar, and its advanced screen carries the
 rim-reflection settings described below.</p>
 
+<h3>Label only &mdash; no counting</h3>
+<p>For a plate you want a record of but not a count, set <em>Method</em> to <strong>label only</strong>. Put the
+circle on the plate, and the image is cropped and given the information band, marked <em>Not counted</em>. Then
+add a note and choose Continue, Start over or Save and exit. Start over keeps the circle and the note.</p>
+<p>Images are saved with <span class="mono">-label</span> after the receipt suffix, so they never replace a
+counted receipt. In place of the counts file the run writes
+<span class="mono">Circus-labels_YYYYMMDD-HHMMSS.csv</span>, one row per plate, with each note in full.</p>
+
 <h2>Reading the receipt</h2>
 <p>One JPEG per plate, the photograph itself with the counting drawn over it in an overlay — never burned
 into the pixels, which would let the labels be thresholded and counted as particles. Steps 5 and 6 carry the

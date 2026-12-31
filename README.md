@@ -498,6 +498,11 @@ largest_clump, rim_streaks, notes
 `colonies` is the final number; `auto_colonies` is what the tool made of it
 before any hand correction.
 
+With *Method* set to **label only** Circus counts nothing: it crops to the
+circle, stamps the band *Not counted*, and takes a note. It writes
+`Circus-labels_YYYYMMDD-HHMMSS.csv` instead, one row per plate, and adds
+`-label` to the image name.
+
 Gridiron writes **one** file per run:
 
 - `Gridiron-wells_YYYYMMDD-HHMMSS.csv` — one row per well per plate. Written as

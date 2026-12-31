@@ -312,6 +312,15 @@ check("max size: and nothing else is", coiSum(over), 1);
 over = coiFlagAbove(newArray(400, 38000), -1);
 check("max size: no maximum flags nothing", coiSum(over), 0);
 
+// -- ragged growth -------------------------------------------------------------
+rag = gridRagged(newArray(0.2, 0.5, 0.9));
+check("ragged: below the limit is flagged", rag[0], 1);
+check("ragged: at the limit and above is not", coiSum(rag), 1);
+method = "puddle";
+rag = gridRagged(newArray(0.2, 0.5, 0.9));
+check("ragged: puddle has no such limit", coiSum(rag), 0);
+method = "watershed";
+
 // -- grid only ------------------------------------------------------------------
 // One row per plate, and the header has to name every value in it. `notes` is
 // last and is quoted when it holds a comma, so the row is read back by a plain

@@ -402,6 +402,7 @@ ones, and a lawn's pieces are each much larger than one colony. So:
 ```
 a merged mass  =  not round  AND  more than 6x one colony
 a well is N/A  =  more than half its growth area is merged mass
+                   (or ragged: below the minimum circularity)
 ```
 
 The bar was a hidden 3, which is too low to mean "merged" — a clump of four

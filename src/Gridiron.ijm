@@ -621,6 +621,17 @@ for(n = 0; n < list.length; n++){
 			for(k = 0; k < nResults; k++){
 				if(tooBig[k] == 1 && rejected[k] == 0) rejected[k] = 2;
 			}
+			// A piece too ragged for the circularity limit counts nothing
+			// either. It used to be dropped the same way, so a well with only
+			// that in it read 0. It is weighed below as growth that cannot be
+			// counted: a well that is mostly ragged is refused, and one
+			// scratch beside plenty of colonies is not. 3 marks it cyan.
+			ragged = gridRagged(circs);
+			for(k = 0; k < nResults; k++){
+				if(ragged[k] == 1 && rejected[k] == 0) rejected[k] = 3;
+			}
+			outside = newArray(nResults);
+			for(k = 0; k < nResults; k++) if(rejected[k] == 1) outside[k] = 1;
 
 			keptAreas = coiKeepWhereZero(areas, rejected);
 			keptCircs = coiKeepWhereZero(circs, rejected);
@@ -659,10 +670,12 @@ for(n = 0; n < list.length; n++){
 			merged = coiFlagMergedMass(areas, circs, meanCirc,
 			                           COI_SCALE_MEAN, mergedAbove);
 			for(k = 0; k < nResults; k++) if(rejected[k] != 0) merged[k] = 0;
+			for(k = 0; k < nResults; k++) if(rejected[k] == 3) merged[k] = 1;
 			cellMerged = coiCellSums(merged, cellOf, cells);
-			cellNA = coiFlagUnresolvedWells(coiKeepWhereZero(areas, rejected),
-			                                coiKeepWhereZero(merged, rejected),
-			                                keptCell, cells, maxMerged);
+			inWell = coiKeepWhereZero(cellOf, outside);
+			cellNA = coiFlagUnresolvedWells(coiKeepWhereZero(areas, outside),
+			                                coiKeepWhereZero(merged, outside),
+			                                inWell, cells, maxMerged);
 
 			// A spot grown out to fill its well. Independent of shape, because
 			// such growth is usually ROUND and the merged rule never sees it.
@@ -679,8 +692,8 @@ for(n = 0; n < list.length; n++){
 			}
 			cellShare = coiCellMaxima(shares, cellOf, cells);
 
-			oversized = coiFlagOversizedWells(coiKeepWhereZero(prints, rejected),
-			                                  keptCell, cells, wellAreas, maxSingle);
+			oversized = coiFlagOversizedWells(coiKeepWhereZero(prints, outside),
+			                                  inWell, cells, wellAreas, maxSingle);
 			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
 			bigPieces = coiCellSums(tooBig, cellOf, cells);
 			for(c = 0; c < cells; c++) if(bigPieces[c] > 0) cellNA[c] = 1;
@@ -693,7 +706,7 @@ for(n = 0; n < list.length; n++){
 			// A refused well contributes nothing to the plate total, and its
 			// particles are drawn orange so the receipt shows what was refused.
 			for(k = 0; k < nResults; k++){
-				if(rejected[k] != 0) continue;
+				if(rejected[k] == 1) continue;
 				if(cellNA[cellOf[k]] == 1) rejected[k] = 2;
 			}
 
@@ -843,6 +856,12 @@ for(n = 0; n < list.length; n++){
 			run("Select None");
 			roiMerged = coiFlagMergedMass(roiAreas, roiCircs, meanCirc,
 			                              COI_SCALE_MEAN, mergedAbove);
+			// Only outlines worth nothing: a colony the counter or the operator
+			// counted is not ragged growth, whatever its outline measures.
+			ragged = gridRagged(roiCircs);
+			for(a = 0; a < ragged.length; a++){
+				if(ragged[a] == 1 && roiLabels[a] == 0) roiMerged[a] = 1;
+			}
 			cellNA   = coiFlagUnresolvedWells(roiAreas, roiMerged, roiCell,
 			                                  cells, maxMerged);
 			wellAreas = coiCellAreas(cols, rows, gap, border,
@@ -1303,7 +1322,7 @@ function gridironWatershed(){
 	// is drawn from the ROI manager, which is what "add" fills.
 	run("Analyze Particles...",
 	    "size=" + minSize + "-Infinity" +      // the maximum is applied per well
-	    " circularity=" + minCirc + "-1.00 show=Nothing display add");
+	    " circularity=0.00-1.00 show=Nothing display add");   // see gridRagged
 }
 
 function gridironPuddle(){
@@ -1453,6 +1472,16 @@ function gridHeader(){
 	names = gridColumnNames();
 	h = gridJoin(names, COL_KEEP);
 	return h;
+}
+
+function gridRagged(circs){
+	// 1 where a piece is below the minimum circularity. The puddle method has
+	// never applied that limit: its blobs are reinflated and touching colonies
+	// are meant to read as one.
+	out = newArray(circs.length);
+	if(method == "puddle") return out;
+	for(i = 0; i < circs.length; i++) if(circs[i] < minCirc) out[i] = 1;
+	return out;
 }
 
 function gridMaxArea(text){

@@ -101,6 +101,8 @@ is rebuilt from what is in the ROI Manager when you press OK.
 | orange | in a well refused as N/A — Gridiron only; keeps its own `+` or `(+n)` label |
 | green `+` | added by hand |
 
+The right of the band names the user and when the photograph was taken.
+
 **Settings** are remembered while Fiji stays open and go back to the built-in
 defaults after a relaunch — batch entire folder, min size 25, Open iterations 3.
 
@@ -487,12 +489,12 @@ Per run, in the folder you choose:
 The counts file records the result **and every setting that produced it**:
 
 ```
-timestamp, tool, version, image, colonies, particles,
+timestamp, tool, version, image, capture_time, colonies, changes, particles,
 plate_x, plate_y, plate_w, plate_h, plate_mm, threshold_low, threshold_high,
 method, channel, min_size, max_size, min_circ, max_aspect, mean_circ,
 open_iterations, auto_colonies, manual_added, clump_mode,
 scale_particles, scale_min_area, scale_median_area, scale_max_area,
-largest_clump, rim_streaks, notes
+largest_clump, rim_streaks, receipt, username, login, notes
 ```
 
 `colonies` is the final number; `auto_colonies` is what the tool made of it
@@ -515,15 +517,35 @@ starts the plate over. It writes `Gridiron-grids_YYYYMMDD-HHMMSS.csv` instead,
 one row per plate, and adds `-grid` to the image name so a counted receipt of
 the same plate is never overwritten.
 
+### Traceability
+
+- **`username`** is typed on the first screen. The last one is remembered, a
+  relaunch included, and it is printed on every receipt.
+- **`login`** is the computer account, recorded beside it because a remembered
+  name is easily left standing for the next person.
+- **`capture_time`** is the photograph's own `DateTimeOriginal`, read from JPEG,
+  TIFF or PNG metadata. Not the plain `DateTime` tag, which editors rewrite,
+  nor the file's date, which copying changes: with no capture time it says
+  `not available`.
+- **`changes`** is what the correction step altered: `A1: 0 -> N/A` in the
+  well's own row for Gridiron, `14 -> 15 (2 added, 1 removed)` for a Circus
+  plate. Reasons go in `notes`. A pass that was redone is not recorded.
+- **A receipt is never written over.** Counting a plate again saves `-2`, `-3`
+  and so on, and `receipt` says which belongs to the row.
+
+This supports a lab that needs traceable records. It is not a 21 CFR Part 11
+audit trail: the files can be edited, and access control is the lab's.
+
 **Which columns it has is yours to choose.** The advanced screen is followed by
-a second short screen of checkboxes, one per column. Four are ticked by
-default — `image`, `well`, `colonies`, `notes` — which is what a counting run
+a second short screen of checkboxes, one per column. Eight are ticked by
+default — `image`, `capture_time`, `well`, `colonies`, `changes`, `username`,
+`login`, `notes` — which is what a counting run
 is actually for; everything else is provenance, there when it is wanted. The
 choice is remembered like any other setting.
 
 Header and row are built from the same ordered list through the same mask, so
 they cannot drift apart, and the order is always the list's rather than the
-order you ticked them in. Unticking everything falls back to the four defaults:
+order you ticked them in. Unticking everything falls back to the defaults:
 a file with no columns is not a result.
 
 The 2beta-style matrix file — wells down, images across — is **gone**. It could

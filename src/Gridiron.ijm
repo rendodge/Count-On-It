@@ -102,6 +102,8 @@ colWanted   = coiRecall("grid.columns", colDefault);
 Dialog.create("GRIDIRON " + coiVersion());
 	Dialog.addMessage("COUNT ON-IT   " + coiLogoTail(), 15, "#0F6E56");
 
+	Dialog.addString("Username:", coiUserDefault(), 24);
+
 	Dialog.addChoice("Source:", newArray("Batch entire folder",
 	                                     "Start from current image",
 	                                     "Process single image"),
@@ -146,6 +148,7 @@ source      = Dialog.getChoice();
 channel     = Dialog.getChoice();
 method      = Dialog.getChoice();
 
+coiUserSet(Dialog.getString());
 srcField    = coiDirPath(Dialog.getString());
 outField    = coiDirPath(Dialog.getString());
 suffix      = Dialog.getString();
@@ -212,7 +215,7 @@ if(advanced){
 	plateMM     = Dialog.getNumber();
 	longEdge    = Dialog.getNumber();
 
-	// Its own screen rather than more rows on the one above. Thirty-nine
+	// Its own screen rather than more rows on the one above. Forty-four
 	// checkboxes added to a dialog that is already twenty rows deep pushes the
 	// OK button off a laptop display - which has happened here before. Each
 	// screen stays short instead.
@@ -227,8 +230,8 @@ if(advanced){
 	}
 	Dialog.create("GRIDIRON - results columns");
 		Dialog.addMessage("Columns in the results file:", 12, "#0F6E56");
-		Dialog.addCheckboxGroup(13, 3, colNames, colTicks);
-		Dialog.addMessage("Unticking everything falls back to the four defaults,\n" +
+		Dialog.addCheckboxGroup(15, 3, colNames, colTicks);
+		Dialog.addMessage("Unticking everything falls back to the default columns,\n" +
 		                  "so the file is never written without columns.", 11, "#5F5E5A");
 	Dialog.show();
 	picked = "";
@@ -418,6 +421,8 @@ for(n = 0; n < list.length; n++){
 
 		setBatchMode("hide");
 		open(srcDir + list[n]);
+		stem = File.nameWithoutExtension;
+		coiCaptureTime(srcDir + list[n]);
 		setBatchMode("exit and display");
 		coiPlaceImage(IMAGE_WIDTH);
 
@@ -494,10 +499,9 @@ for(n = 0; n < list.length; n++){
 			}
 			coiStampNote(notes);
 
-			// "-grid" on the end, so this never overwrites the counted receipt
+			// "-grid" on the end, so it reads apart from the counted receipt
 			// of the same plate.
-			receipt = File.nameWithoutExtension + suffix + "-grid.jpg";
-			saveAs("Jpeg", outDir + receipt);
+			receipt = coiSaveReceipt(outDir, stem + suffix + "-grid");
 			coiCsvAppend(csv, gridOnlyRow(list[n], receipt));
 			plates = plates + 1;
 			if(next == "Save and exit"){
@@ -719,6 +723,7 @@ for(n = 0; n < list.length; n++){
 		nRefused = coiSum(cellNA);
 		autoCounts = Array.copy(cellCounts);
 		autoTotal  = total;
+		autoNA     = Array.copy(cellNA);
 
 		// --- 6. compose the overlay -------------------------------------------
 		// Straight onto the photograph. The ROIs are in the same coordinates
@@ -994,9 +999,10 @@ for(n = 0; n < list.length; n++){
 			continue;
 		}
 
-		saveAs("Jpeg", outDir + File.nameWithoutExtension + suffix);
+		receipt = coiSaveReceipt(outDir, stem + suffix);
 		writeWellRows(list[n], cellCounts, autoCounts, cellParts, cellScale,
-		              cellBiggest, cellMerged, cellShare, cellOverride, cellNA);
+		              cellBiggest, cellMerged, cellShare, cellOverride, cellNA,
+		              gridChanges(autoCounts, autoNA, cellCounts, cellNA));
 		grand = grand + total;
 		plates = plates + 1;
 
@@ -1460,6 +1466,25 @@ function overrideWord(code){
 	return "";
 }
 
+function gridChanges(wasCounts, wasNA, nowCounts, nowNA){
+	// For each well, "A1: 0 -> N/A" if the correction step changed its reading
+	// and nothing if not. Each goes in its own well's row, so reading down the
+	// column gives the plate's whole list.
+	out = newArray(nowCounts.length);
+	for(c = 0; c < nowCounts.length; c++){
+		was  = wellValue(wasCounts[c], wasNA[c]);
+		now  = wellValue(nowCounts[c], nowNA[c]);
+		diff = coiChange(was, now);
+		out[c] = "";
+		if(diff != ""){
+			wj = floor(c / cols);
+			wi = c - wj * cols;
+			out[c] = "" + coiWellLabel(wj, wi) + ": " + diff;
+		}
+	}
+	return out;
+}
+
 function gridHeader(){
 	// Beside writeWellRows on purpose, and below the splice marker, so the test
 	// suite checks the SHIPPED header against the shipped row. A column added
@@ -1497,7 +1522,8 @@ function gridMaxArea(text){
 
 function gridOnlyHeader(){
 	// Beside gridOnlyRow, so a test can hold the two together.
-	return "timestamp,version,image,receipt,grid_rows,grid_cols,grid_mm,notes";
+	return "timestamp,version,image,capture_time,receipt,grid_rows,grid_cols,grid_mm," +
+	       "username,login,notes";
 }
 
 function gridOnlyRow(image, receipt){
@@ -1505,8 +1531,11 @@ function gridOnlyRow(image, receipt){
 	line  = coiCsvEscape(when);
 	line  = line + "," + coiVersion();
 	line  = line + "," + coiCsvEscape(image);
+	line  = line + "," + COI_TAKEN;
 	line  = line + "," + coiCsvEscape(receipt);
 	line  = line + "," + rows + "," + cols + "," + plateMM;
+	line  = line + "," + coiCsvEscape(COI_USER);
+	line  = line + "," + coiCsvEscape(coiLogin());
 	line  = line + "," + coiCsvEscape(notes);
 	return line;
 }
@@ -1560,21 +1589,22 @@ function gridColumnNames(){
 	// the test suite checks the two against each other - a name added here and
 	// not there fails a test rather than a spreadsheet.
 	return newArray(
-		"timestamp", "tool", "version", "image", "well", "row", "col",
-		"colonies", "countable", "auto_colonies", "particles", "merged_blobs",
+		"timestamp", "tool", "version", "image", "capture_time", "well", "row",
+		"col", "colonies", "changes", "countable", "auto_colonies", "particles", "merged_blobs",
 		"largest_footprint_share", "override", "well_scale_colonies",
 		"largest_clump", "particles_outside_wells", "grid_rows", "grid_cols",
 		"threshold_low", "threshold_high", "method", "channel", "min_size",
 		"max_size", "min_circ", "max_aspect", "mean_circ", "open_iterations",
 		"min_colony_area", "merged_above", "max_merged_fraction",
 		"max_single_share", "max_colonies", "clump_mode",
-		"plate_scale_colonies", "plate_scale_median_area", "grid_mm", "notes");
+		"plate_scale_colonies", "plate_scale_median_area", "grid_mm",
+		"receipt", "username", "login", "notes");
 }
 
 function gridDefaultColumns(){
 	// What a counting run is actually for. Everything else is provenance, and
 	// is there when it is wanted rather than by default.
-	return "image,well,colonies,notes";
+	return "image,capture_time,well,colonies,changes,username,login,notes";
 }
 
 function gridColumnKeep(wanted){
@@ -1625,7 +1655,7 @@ function gridJoin(values, keep){
 }
 
 function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
-                       mergedBlobs, shares, overrides, refused){
+                       mergedBlobs, shares, overrides, refused, changes){
 	// One row per well, appended as each plate is accepted so an interrupted
 	// batch still leaves its finished plates on disk.
 	//
@@ -1648,6 +1678,9 @@ function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
 	maxCell    = coiCsvEscape(maxSize);
 	clumpCell  = coiCsvEscape(clumpMode);
 	notesCell  = coiCsvEscape(notes);
+	receiptCell = coiCsvEscape(receipt);
+	userCell   = coiCsvEscape(COI_USER);
+	loginCell  = coiCsvEscape(coiLogin());
 	scaleCell  = d2s(COI_SCALE_MEAN, 1);
 	for(j = 0; j < rows; j++){
 		for(i = 0; i < cols; i++){
@@ -1661,10 +1694,12 @@ function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
 				"Gridiron",
 				versionNow,
 				imageCell,
+				COI_TAKEN,
 				wellCell,
 				"" + (j + 1),
 				"" + (i + 1),
 				countCell,
+				changes[c],
 				"" + (1 - refused[c]),
 				"" + autos[c],
 				"" + parts[c],
@@ -1695,6 +1730,9 @@ function writeWellRows(image, counts, autos, parts, scaleCounts, biggest,
 				"" + COI_SCALE_N,
 				scaleCell,
 				"" + plateMM,
+				receiptCell,
+				userCell,
+				loginCell,
 				notesCell);
 			row = gridJoin(vals, COL_KEEP);
 			coiCsvAppend(csv, row);

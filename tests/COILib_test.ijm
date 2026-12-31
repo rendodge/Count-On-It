@@ -1103,6 +1103,59 @@ same = coiPickChannel("gray", "grays");
 check("grays keeps the title", same, "gray");
 close("*");
 
+// -- who, when, what changed ------------------------------------------------------
+coiUserSet("  Ren Dodge ");
+check("username: trimmed", COI_USER, "Ren Dodge");
+check("username: remembered", coiUserDefault(), "Ren Dodge");
+COI_USER = "";
+login = coiLogin();
+ok = lengthOf(login) > 0;
+check("login: found", ok, 1);
+
+check("change: none is blank", coiChange("4", "4"), "");
+check("change: before and after", coiChange("0", "N/A"), "0 -> N/A");
+check("plate change: none is blank", coiPlateChange(14, 14, 0, 0), "");
+check("plate change: up", coiPlateChange(14, 15, 2, 1), "14 -> 15 (2 added, 1 removed)");
+check("plate change: a swap still shows", coiPlateChange(14, 14, 1, 1),
+      "14 -> 14 (1 added, 1 removed)");
+
+here = getDirectory("temp") + "coi-receipts-" + coiFileStamp() + File.separator;
+File.makeDirectory(here);
+newImage("receipt", "8-bit black", 20, 20, 1);
+one = coiSaveReceipt(here, "p.1-R");
+two = coiSaveReceipt(here, "p.1-R");
+close("*");
+check("receipt: named", one, "p.1-R.jpg");
+check("receipt: never written over", two, "p.1-R-2.jpg");
+check("no capture time is said plainly", coiCaptureTime(here + one), "not available");
+ok = File.delete(here + one); ok = File.delete(here + two); ok = File.delete(here);
+
+// A photograph's directory, built by hand in both byte orders. `gap` pushes
+// the date out past what was read.
+function unhex(hex){
+	out = "";
+	for(q = 0; q < lengthOf(hex); q += 2) out = out + fromCharCode(parseInt(substring(hex, q, q + 2), 16));
+	return out;
+}
+taken = "2026:12:30 14:02:11" + fromCharCode(0);
+//        MM * ifd=8     1 entry  8769 long 1 -> 26   end        1 entry 9003 ascii 20 -> 44  end
+mm = unhex("4d4d002a00000008" + "0001" + "8769000400000001" + "0000001a" + "00000000" +
+         "0001" + "9003000200000014" + "0000002c" + "00000000");
+ii = unhex("49492a0008000000" + "0100" + "6987040001000000" + "1a000000" + "00000000" +
+         "0100" + "0390020014000000" + "2c000000" + "00000000");
+check("exif: big-endian TIFF", coiExifTaken(mm + taken), "2026-12-30 14:02:11");
+check("exif: little-endian TIFF", coiExifTaken(ii + taken), "2026-12-30 14:02:11");
+nul = fromCharCode(0);
+jpeg = "xxxxExif" + nul + nul + mm + taken;
+check("exif: inside a JPEG", coiExifTaken(jpeg), "2026-12-30 14:02:11");
+png = "xxxxeXIf" + ii + taken;
+check("exif: inside a PNG", coiExifTaken(png), "2026-12-30 14:02:11");
+check("exif: cut off before the date", coiExifTaken(mm), "short");
+check("exif: cut off before the directory", coiExifTaken(substring(mm, 0, 8)), "short");
+blank = "0000:00:00 00:00:00" + nul;
+check("exif: an unset camera clock is no date", coiExifTaken(mm + blank), "");
+check("exif: no metadata at all", coiExifTaken("plain bytes"), "");
+
 // -----------------------------------------------------------------------------
 print("");
 if(FAILED == 0) print("ALL " + RAN + " CHECKS PASSED");

@@ -55,6 +55,8 @@ longEdge    = coiRecallNum("circus.longedge", 6000);
 Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addMessage("COUNT ON-IT   " + coiLogoTail(), 15, "#0F6E56");
 
+	Dialog.addString("Username:", coiUserDefault(), 24);
+
 	Dialog.addChoice("Source:", newArray("Batch entire folder",
 	                                     "Start from current image",
 	                                     "Process single image"),
@@ -88,6 +90,7 @@ source      = Dialog.getChoice();
 channel     = Dialog.getChoice();
 method      = Dialog.getChoice();
 
+coiUserSet(Dialog.getString());
 srcField    = coiDirPath(Dialog.getString());
 outField    = coiDirPath(Dialog.getString());
 suffix      = Dialog.getString();
@@ -235,14 +238,14 @@ if(labelOnly == 1){
 	// Nothing is counted, so no counts file. One row per plate holds each
 	// note in full, since the band cuts a long one short.
 	csv = coiUniquePath(outDir, "Circus-labels_" + coiFileStamp(), ".csv");
-	coiCsvStart(csv, "timestamp,version,image,receipt,plate_mm,notes");
+	coiCsvStart(csv, "timestamp,version,image,capture_time,receipt,plate_mm,username,login,notes");
 } else {
 	csv = coiUniquePath(outDir, "Circus-counts_" + coiFileStamp(), ".csv");
-	coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
+	coiCsvStart(csv, "timestamp,tool,version,image,capture_time,colonies,changes,particles," +
 	                 "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
 	                 "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"
 	                 + "auto_colonies,manual_added,clump_mode,scale_particles,scale_min_area,scale_median_area,"
-	                 + "scale_max_area,largest_clump,rim_streaks,notes");
+	                 + "scale_max_area,largest_clump,rim_streaks,receipt,username,login,notes");
 }
 
 
@@ -288,6 +291,8 @@ for(n = 0; n < list.length; n++){
 
 		setBatchMode("hide");
 		open(srcDir + list[n]);
+		stem = File.nameWithoutExtension;
+		coiCaptureTime(srcDir + list[n]);
 		// A ceiling on work, not a target: resampling costs the detail that
 		// is hardest to spare, and enlarging a smaller plate gains nothing.
 		// 1: a portrait photograph is turned landscape, which is safe here
@@ -370,16 +375,18 @@ for(n = 0; n < list.length; n++){
 			}
 			coiStampNote(notes);
 
-			// "-label" on the end, so this never overwrites the counted
-			// receipt of the same plate.
-			receipt = File.nameWithoutExtension + suffix + "-label.jpg";
-			saveAs("Jpeg", outDir + receipt);
+			// "-label" on the end, so it reads apart from the counted receipt
+			// of the same plate.
+			receipt = coiSaveReceipt(outDir, stem + suffix + "-label");
 			when = coiStamp();
 			row  = coiCsvEscape(when);
 			row  = row + "," + coiVersion();
 			row  = row + "," + coiCsvEscape(list[n]);
+			row  = row + "," + COI_TAKEN;
 			row  = row + "," + coiCsvEscape(receipt);
 			row  = row + "," + plateMM;
+			row  = row + "," + coiCsvEscape(COI_USER);
+			row  = row + "," + coiCsvEscape(coiLogin());
 			row  = row + "," + coiCsvEscape(notes);
 			coiCsvAppend(csv, row);
 			if(next == "Save and exit"){
@@ -517,7 +524,9 @@ for(n = 0; n < list.length; n++){
 		// the counts array no longer lines up once outlines have been removed.
 		autoTotal = total;
 		manualAdded = 0;
+		changed = "";
 		if(allowManual){
+			nBefore = roiManager("count");
 			run("Select None");
 			setTool("multipoint");
 			roiManager("Show All with labels");
@@ -551,6 +560,8 @@ for(n = 0; n < list.length; n++){
 				run("Select None");
 			}
 			total = coiSumRoiLabels();
+			nRemoved = nBefore + manualAdded - roiManager("count");
+			changed = coiPlateChange(autoTotal, total, manualAdded, nRemoved);
 			roiManager("Show All with labels");
 		}
 
@@ -592,10 +603,14 @@ for(n = 0; n < list.length; n++){
 			continue;
 		}
 
-		saveAs("Jpeg", outDir + File.nameWithoutExtension + suffix);
+		// Printed on the band as Gridiron prints it: the note is where the
+		// reason for a correction goes.
+		coiStampNote(notes);
+		receipt = coiSaveReceipt(outDir, stem + suffix);
 
 		row = "" + coiCsvEscape(coiStamp()) + ",Circus," + coiVersion() + "," +
-		      coiCsvEscape(list[n]) + "," + total + "," + nParticles + "," +
+		      coiCsvEscape(list[n]) + "," + COI_TAKEN + "," + total + "," +
+		      coiCsvEscape(changed) + "," + nParticles + "," +
 		      plateX + "," + plateY + "," + plateW + "," + plateH + "," + plateMM + "," +
 		      lowCut + "," + highCut + "," +
 		      coiCsvEscape(method) + "," + coiCsvEscape(channel) + "," +
@@ -604,7 +619,8 @@ for(n = 0; n < list.length; n++){
 		      autoTotal + "," + manualAdded + "," + coiCsvEscape(clumpMode) + "," +
 		      COI_SCALE_N + "," + d2s(COI_SCALE_MIN, 1) + "," + d2s(COI_SCALE_MEAN, 1) + "," +
 		      d2s(COI_SCALE_MAX, 1) + "," + biggest + "," + nStreaks + "," +
-		      coiCsvEscape(notes);
+		      coiCsvEscape(receipt) + "," + coiCsvEscape(COI_USER) + "," +
+		      coiCsvEscape(coiLogin()) + "," + coiCsvEscape(notes);
 		coiCsvAppend(csv, row);
 		grand = grand + total;
 

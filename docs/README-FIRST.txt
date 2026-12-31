@@ -86,9 +86,13 @@ before your first batch. The short version: the SMALLEST COLONY size drives
 everything downstream, and it is an AREA, not a diameter. If colonies you can
 plainly see are not being counted, that is the first thing to check.
 
+Type your name in the Username box on the first screen. It is remembered, and
+goes on every receipt and in the results.
+
 You get one receipt JPEG per plate and one CSV per run. Gridiron's CSV holds
-four columns to begin with - image, well, colonies, notes. The other
-thirty-five, which record every setting that produced the number, are ticked
+eight columns to begin with - image, capture_time, well, colonies, changes,
+username, login, notes. The other thirty-six, which record every setting that
+produced the number, are ticked
 on the "results columns" screen, reached by ticking "Change the advanced
 settings" on the first one. A column you did not record cannot be recovered
 afterwards, so if the numbers are going into an analysis, tick generously.

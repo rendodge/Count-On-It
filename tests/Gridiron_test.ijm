@@ -42,6 +42,8 @@ lowCut = 40; highCut = 255;
 method = "watershed"; channel = "grays";
 minSize = 25; maxSize = "Infinity"; minCirc = 0.5; maxAspect = 2.5;
 meanCirc = 0.85; openIters = 3; clumpMode = "local";
+receipt = "plate-one-COI-Receipt.jpg"; COI_USER = "Ren"; COI_TAKEN = "2026-12-30 14:02:11";
+unchanged = newArray("", "", "", "", "", "");
 plateMM = 110; notes = "a note, with a comma";
 minSize = 300; mergedAbove = 6; maxMerged = 0.5;
 maxSingle = 0.15; maxCount = 0; nOutside = 4;
@@ -131,7 +133,7 @@ writeWellRows("plate-one.jpg", counts, counts, newArray(1,2,3,4,5,6),
               scaleCounts, newArray(1,1,1,1,1,1),
               newArray(0, 0, 2, 0, 0, 0),
               newArray(0.04, 0.05, 0.82, 0.03, 0.02, 0.06),
-              newArray(0, 0, 1, 2, 0, 0), newArray(0,0,1,0,0,0));
+              newArray(0, 0, 1, 2, 0, 0), newArray(0,0,1,0,0,0), unchanged);
 lines = split(File.openAsString(csv), "\n");
 check("a row per well plus the header", lines.length, 7);
 // Assigned first: IJ1 will not index the result of a call in place
@@ -139,37 +141,42 @@ check("a row per well plus the header", lines.length, 7);
 third = split(lines[3], ",");
 // A refused well: N/A in `colonies`, 0 in `countable`, and auto_colonies still
 // carrying the figure it would have reported.
-check("refused well reads N/A", third[7], "N/A");
-check("refused well is not countable", third[8], "0");
-check("refused well keeps its would-be count", third[9], "2");
-check("merged blobs reach the row", third[11], "2");
-check("the measured footprint share reaches the row", third[12], "0.820");
-check("an overridden well says so", third[13], "forced-na");
+check("refused well reads N/A", third[8], "N/A");
+check("refused well is not countable", third[10], "0");
+check("refused well keeps its would-be count", third[11], "2");
+check("merged blobs reach the row", third[13], "2");
+check("the measured footprint share reaches the row", third[14], "0.820");
+check("an overridden well says so", third[15], "forced-na");
 fourth = split(lines[4], ",");
-check("the other direction too", fourth[13], "forced-count");
+check("the other direction too", fourth[15], "forced-count");
 // The third override: a well the operator declares empty. Countable, unlike
 // an N/A, and a real 0 in the plate total.
 check("a forced zero says so", overrideWord(3), "forced-zero");
 check("no override is blank", overrideWord(0), "");
 check("an unknown code is blank, not a crash", overrideWord(9), "");
-check("particles outside wells reaches the row", third[16], "4");
+check("particles outside wells reaches the row", third[18], "4");
 
 head = split(lines[0], ",");
 first = split(lines[1], ",");
 check("row has as many fields as the header", first.length, head.length);
-check("a countable well is a number", first[7], "3");
-check("a countable well says so", first[8], "1");
-check("an untouched well leaves override blank", first[13], "");
+check("a countable well is a number", first[8], "3");
+check("a countable well says so", first[10], "1");
+check("an untouched well leaves override blank", first[15], "");
 check("image in the row", first[3], "plate-one.jpg");
-check("well label in the row", first[4], "A1");
-check("row index is 1-based", first[5], "1");
-check("column index is 1-based", first[6], "1");
-check("colonies in the row", first[7], "3");
+check("well label in the row", first[5], "A1");
+check("row index is 1-based", first[6], "1");
+check("column index is 1-based", first[7], "1");
+check("colonies in the row", first[8], "3");
 check("last row is the last well", "" + first.length, "" + head.length);
 last = split(lines[6], ",");
-check("last well label", last[4], "B3");
-check("last well row index", last[5], "2");
-check("last well column index", last[6], "3");
+check("last well label", last[5], "B3");
+check("last well row index", last[6], "2");
+check("last well column index", last[7], "3");
+
+check("capture time beside the image", first[4], "2026-12-30 14:02:11");
+check("an untouched well has no change", first[9], "");
+check("the username is in the row", first[first.length - 3], "Ren");
+check("the login is in the row", first[first.length - 2], coiLogin());
 
 // A comma in a filename or a note must not become a new field. coiCsvEscape
 // quotes a field only when it contains a comma or a quote, so split(",") cannot
@@ -179,7 +186,7 @@ notes = "a note, with a comma";
 coiCsvStart(csv, "header");
 writeWellRows("plate, one.jpg", counts, counts, newArray(1,2,3,4,5,6),
               scaleCounts, newArray(1,1,1,1,1,1), newArray(6), newArray(6),
-              newArray(6), newArray(6));
+              newArray(6), newArray(6), unchanged);
 raw = split(File.openAsString(csv), "\n");
 check("comma in the filename is quoted", has(raw[1], "\"plate, one.jpg\""), 1);
 check("comma in the note is quoted", has(raw[1], "\"a note, with a comma\""), 1);
@@ -251,10 +258,10 @@ dflt = gridDefaultColumns();
 keep = gridColumnKeep(dflt);
 on = 0;
 for(i = 0; i < keep.length; i++) on = on + keep[i];
-check("four columns on by default", on, 4);
+check("eight columns on by default", on, 8);
 COL_KEEP = keep;
 h = gridHeader();
-check("default header, in column order", h, "image,well,colonies,notes");
+check("default header, in column order", h, "image,capture_time,well,colonies,changes,username,login,notes");
 
 // An unknown name is ignored rather than fatal: the list lives in preferences
 // and outlives any one version of the column set.
@@ -267,11 +274,11 @@ check("unknown names are dropped", h, "well,colonies");
 keep = gridColumnKeep("");
 COL_KEEP = keep;
 h = gridHeader();
-check("empty selection falls back to the defaults", h, "image,well,colonies,notes");
+check("empty selection falls back to the defaults", h, "image,capture_time,well,colonies,changes,username,login,notes");
 keep = gridColumnKeep("nothing,real,here");
 COL_KEEP = keep;
 h = gridHeader();
-check("all-unknown falls back too", h, "image,well,colonies,notes");
+check("all-unknown falls back too", h, "image,capture_time,well,colonies,changes,username,login,notes");
 
 // The whole point: a masked row still lines up with its masked header.
 csv = tmp + "masked.csv";
@@ -282,7 +289,7 @@ writeWellRows("plate-one.jpg", counts, counts, newArray(1,2,3,4,5,6),
               scaleCounts, newArray(1,1,1,1,1,1),
               newArray(0, 0, 2, 0, 0, 0),
               newArray(0.04, 0.05, 0.82, 0.03, 0.02, 0.06),
-              newArray(0, 0, 1, 2, 0, 0), newArray(0,0,1,0,0,0));
+              newArray(0, 0, 1, 2, 0, 0), newArray(0,0,1,0,0,0), unchanged);
 mlines = split(File.openAsString(csv), "\n");
 mhead = split(mlines[0], ",");
 mrow  = split(mlines[1], ",");
@@ -321,6 +328,14 @@ rag = gridRagged(newArray(0.2, 0.5, 0.9));
 check("ragged: puddle has no such limit", coiSum(rag), 0);
 method = "watershed";
 
+// -- what changed by hand --------------------------------------------------------
+d = gridChanges(newArray(0, 17, 5, 39, 2, 6), newArray(0, 0, 0, 1, 0, 0),
+                newArray(0, 19, 5, 39, 2, 6), newArray(1, 0, 0, 0, 0, 0));
+check("changes: a count made N/A", d[0], "A1: 0 -> N/A");
+check("changes: a corrected count", d[1], "A2: 17 -> 19");
+check("changes: an N/A made a count", d[3], "B1: N/A -> 39");
+check("changes: nothing for the rest", "" + d[2] + d[4] + d[5], "");
+
 // -- grid only ------------------------------------------------------------------
 // One row per plate, and the header has to name every value in it. `notes` is
 // last and is quoted when it holds a comma, so the row is read back by a plain
@@ -333,7 +348,7 @@ row   = gridOnlyRow("plate-one.jpg", "plate-one-COI-Receipt-grid.jpg");
 cells = split(row, ",");
 check("grid only: one value per column", cells.length, heads.length);
 check("grid only: the image is where it says", cells[2], "plate-one.jpg");
-shape = "" + cells[4] + "x" + cells[5];
+shape = "" + cells[5] + "x" + cells[6];
 check("grid only: the grid is recorded", shape, "2x3");
 check("grid only: the note is last", cells[cells.length - 1], "smeared");
 notes = "a note, with a comma";

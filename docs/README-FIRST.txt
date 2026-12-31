@@ -8,7 +8,7 @@ WHAT IS IN THIS FOLDER
 ----------------------
 
    Count-On-It/              the two macros - this is the folder you install
-   COUNT-ON-IT-Manual.pdf    how to use them, 12 pages
+   COUNT-ON-IT-Manual.pdf    how to use them, 13 pages
    README-FIRST.txt          this file
 
 

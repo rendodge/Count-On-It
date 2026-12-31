@@ -441,6 +441,11 @@ The share is measured against the well's **drawn rectangle**, so edge and
 corner wells — which take the border inset on one or two sides — are smaller
 than the middle ones and are judged against their own area. 0 switches it off.
 
+**Max size**, on the advanced screen, is a third. A piece above it is not a
+colony, so it counts nothing and does not affect the scale, and the well it is
+in reports `N/A`. Before 3.0.2 such a piece was dropped before counting, so a
+well holding only a lawn read 0. *Infinity* means no maximum.
+
 There is also a plain ceiling — **reject a well above this many colonies**,
 default **35**, on the first screen rather than the advanced one because it is
 a property of the assay rather than a tuning knob. A count of 60 in one spot of

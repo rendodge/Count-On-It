@@ -299,6 +299,19 @@ COL_KEEP = gridColumnKeep("notes,well");
 h = gridHeader();
 check("selection order does not matter", h, "well,notes");
 
+// -- the maximum colony size ---------------------------------------------------
+check("max size: Infinity is no maximum", gridMaxArea("Infinity"), -1);
+check("max size: blank is no maximum", gridMaxArea(""), -1);
+check("max size: a number is itself", gridMaxArea(" 5000 "), 5000);
+check("max size: nonsense is no maximum", gridMaxArea("big"), -1);
+check("max size: 0 is no maximum", gridMaxArea("0"), -1);
+over = coiFlagAbove(newArray(400, 5000, 38000), 5000);
+check("max size: the limit itself is allowed", over[1], 0);
+check("max size: what is over it is flagged", over[2], 1);
+check("max size: and nothing else is", coiSum(over), 1);
+over = coiFlagAbove(newArray(400, 38000), -1);
+check("max size: no maximum flags nothing", coiSum(over), 0);
+
 // -- grid only ------------------------------------------------------------------
 // One row per plate, and the header has to name every value in it. `notes` is
 // last and is quoted when it holds a comma, so the row is read back by a plain

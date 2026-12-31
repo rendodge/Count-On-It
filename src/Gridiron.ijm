@@ -299,6 +299,7 @@ SMOOTH_REF   = 300;
 SMOOTH_FLOOR = 16;
 BLUR_AT_REF  = 2;
 if(maxSize == "") maxSize = "Infinity";
+maxArea = gridMaxArea(maxSize);
 rows = round(rows);
 cols = round(cols);
 if(rows < 1 || cols < 1) exit("The grid needs at least one row and one column.");
@@ -612,6 +613,14 @@ for(n = 0; n < list.length; n++){
 			for(k = 0; k < nResults; k++){
 				if(cellOf[k] < 0){ rejected[k] = 1; nOutside = nOutside + 1; }
 			}
+			// A piece over the maximum size is not a colony, so it counts
+			// nothing and has no say in the scale - but it is growth, and the
+			// well holding it cannot be counted. Analyze Particles used to
+			// drop these, and a well with only a lawn in it then read 0.
+			tooBig = coiFlagAbove(areas, maxArea);
+			for(k = 0; k < nResults; k++){
+				if(tooBig[k] == 1 && rejected[k] == 0) rejected[k] = 2;
+			}
 
 			keptAreas = coiKeepWhereZero(areas, rejected);
 			keptCircs = coiKeepWhereZero(circs, rejected);
@@ -673,6 +682,8 @@ for(n = 0; n < list.length; n++){
 			oversized = coiFlagOversizedWells(coiKeepWhereZero(prints, rejected),
 			                                  keptCell, cells, wellAreas, maxSingle);
 			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
+			bigPieces = coiCellSums(tooBig, cellOf, cells);
+			for(c = 0; c < cells; c++) if(bigPieces[c] > 0) cellNA[c] = 1;
 			// The plain backstop, for anyone who would rather say outright
 			// that above some number is not a count.
 			if(maxCount > 0){
@@ -839,6 +850,11 @@ for(n = 0; n < list.length; n++){
 			oversized = coiFlagOversizedWells(roiPrints, roiCell, cells,
 			                                  wellAreas, maxSingle);
 			for(c = 0; c < cells; c++) if(oversized[c] == 1) cellNA[c] = 1;
+			// Same rule on what is left, so deleting the big outline makes
+			// the well countable again.
+			tooBig    = coiFlagAbove(roiAreas, maxArea);
+			bigPieces = coiCellSums(tooBig, roiCell, cells);
+			for(c = 0; c < cells; c++) if(bigPieces[c] > 0) cellNA[c] = 1;
 			if(maxCount > 0){
 				for(c = 0; c < cells; c++) if(cellCounts[c] > maxCount) cellNA[c] = 1;
 			}
@@ -1286,7 +1302,7 @@ function gridironWatershed(){
 	// image it runs on, and that image is the copy we throw away. The receipt
 	// is drawn from the ROI manager, which is what "add" fills.
 	run("Analyze Particles...",
-	    "size=" + minSize + "-" + maxSize +
+	    "size=" + minSize + "-Infinity" +      // the maximum is applied per well
 	    " circularity=" + minCirc + "-1.00 show=Nothing display add");
 }
 
@@ -1320,7 +1336,7 @@ function gridironPuddle(){
 	run("Set Measurements...",
 	    "area centroid center perimeter shape fit display redirect=None decimal=3");
 	run("Analyze Particles...",
-	    "size=" + minSize + "-" + maxSize + " show=Nothing display add");
+	    "size=" + minSize + "-Infinity show=Nothing display add");
 }
 
 
@@ -1437,6 +1453,17 @@ function gridHeader(){
 	names = gridColumnNames();
 	h = gridJoin(names, COL_KEEP);
 	return h;
+}
+
+function gridMaxArea(text){
+	// The maximum colony size as a number, -1 for no maximum. The field is
+	// text so it can say "Infinity"; anything that is not a positive number
+	// means the same.
+	if(toLowerCase(String.trim(text)) == "infinity") return -1;
+	v = parseFloat(text);
+	if(isNaN(v)) return -1;
+	if(v <= 0)   return -1;
+	return v;
 }
 
 function gridOnlyHeader(){

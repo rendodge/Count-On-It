@@ -437,6 +437,9 @@ area alone it slips through.</p>
 plain backstop that needs none of this arithmetic — <em>reject a well above this many colonies</em>, on the
 first screen, <strong>35 by default</strong>. A well estimated above it reports <span class="mono">N/A</span>
 whatever the shape rules made of it, because a count that high in one spot is a reading of a lawn.</p>
+<p><em>Max size</em>, also on the advanced screen, refuses a well too. A piece above it is not a colony, so it
+counts nothing, and the well holding it reports <span class="mono">N/A</span>. <em>Infinity</em>, the default,
+means no maximum.</p>
 <p>If a well is judged wrongly, the figures the rules divide are in every row of the results, so you can read
 off where the threshold should sit instead of guessing:</p>
 <pre>df["merged_share"] = df.merged_blobs / df.particles.clip(lower=1)

@@ -193,7 +193,7 @@ laptop display:</p>
 <tr><td class="n">Smallest colony (px area)</td><td>300</td><td><strong>The setting that matters most.</strong> See below</td></tr>
 <tr><td class="n">set it by drawing</td><td>on</td><td>Offers step 3 on every plate so you can measure it instead of typing it</td></tr>
 <tr><td class="n">Channel</td><td>grays</td><td>Which channel to threshold</td></tr>
-<tr><td class="n">Method</td><td>watershed</td><td><em>watershed</em> splits touching colonies; <em>puddle</em> erodes speckle away and reinflates what survives, then takes a second threshold</td></tr>
+<tr><td class="n">Method</td><td>watershed</td><td><em>watershed</em> splits touching colonies; <em>puddle</em> erodes speckle away and reinflates what survives, then takes a second threshold; <em>grid only</em> counts nothing &mdash; see below</td></tr>
 <tr><td class="n">Receipt suffix</td><td>-COI-Receipt</td><td>Appended to each image name</td></tr>
 <tr><td class="n">Pause on each plate</td><td>on</td><td>Off runs the batch through without stopping to correct</td></tr>
 <tr><td class="n">Change the advanced settings</td><td>off</td><td>Tick to get the second screen</td></tr>
@@ -201,6 +201,19 @@ laptop display:</p>
 <p>Everything on the later screens keeps its remembered value unless you tick that box, so a normal run
 is one screen. Ticking it gives two more: the <strong>advanced</strong> settings described further on, and
 then <strong>results columns</strong>.</p>
+
+<h3>Grid only &mdash; no counting</h3>
+<p>Set <em>Method</em> to <strong>grid only</strong> for a straightened, cropped plate with the labelled grid and
+the information band on it, and no count. It has three steps: straighten and grid are steps 1 and 2 below,
+and the third asks for a note and what to do next.</p>
+<ul>
+<li><strong>Notes</strong> are printed bottom right on the band. A long one is cut short there.</li>
+<li><strong>Start over</strong> reopens the photograph at step 1. It begins from the turn and the box you just
+used, and keeps the note.</li>
+</ul>
+<p>Images are saved with <span class="mono">-grid</span> after the receipt suffix, so they never replace a
+counted receipt. In place of the wells file the run writes
+<span class="mono">Gridiron-grids_YYYYMMDD-HHMMSS.csv</span>, one row per plate, with each note in full.</p>
 
 <h3>Choosing the results columns</h3>
 <p>The third screen is thirty-nine checkboxes, one per column the results file can hold, and it is its own
@@ -334,6 +347,14 @@ No live steps, so every one of them uses the panel.</p>
 <strong>plate diameter in mm</strong> (88 by default) for the scale bar, and its advanced screen carries the
 rim-reflection settings described below.</p>
 
+<h3>Label only &mdash; no counting</h3>
+<p>For a plate you want a record of but not a count, set <em>Method</em> to <strong>label only</strong>. Put the
+circle on the plate, and the image is cropped and given the information band, marked <em>Not counted</em>. Then
+add a note and choose Continue, Start over or Save and exit. Start over keeps the circle and the note.</p>
+<p>Images are saved with <span class="mono">-label</span> after the receipt suffix, so they never replace a
+counted receipt. In place of the counts file the run writes
+<span class="mono">Circus-labels_YYYYMMDD-HHMMSS.csv</span>, one row per plate, with each note in full.</p>
+
 <h2>Reading the receipt</h2>
 <p>One JPEG per plate, the photograph itself with the counting drawn over it in an overlay — never burned
 into the pixels, which would let the labels be thresholded and counted as particles. Steps 5 and 6 carry the
@@ -343,7 +364,7 @@ same legend on screen, each line written in the colour it describes.</p>
 <tr><th style="width:9em">Mark</th><th>Means</th></tr>
 <tr><td class="n"><span class="sw" style="background:#E8C200"></span>yellow <span class="mono">+</span></td><td>one colony</td></tr>
 <tr><td class="n"><span class="sw" style="background:#D64545"></span>red <span class="mono">(+n)</span></td><td>a clump the counter estimated as <em>n</em> colonies</td></tr>
-<tr><td class="n"><span class="sw" style="background:#3FC4C4"></span>cyan <span class="mono">-</span></td><td>a particle rejected as too small or too elongated. Also the colour of everything in a well you <em>forced to 0</em>, which says the same thing by hand: present, not a colony</td></tr>
+<tr><td class="n"><span class="sw" style="background:#3FC4C4"></span>cyan <span class="mono">-</span></td><td>a particle rejected as too small, too elongated or too ragged. Also the colour of everything in a well you <em>forced to 0</em>, which says the same thing by hand: present, not a colony</td></tr>
 <tr><td class="n"><span class="sw" style="background:#C44B77"></span>magenta <span class="mono">~</span></td><td>discarded — a reflection off the rim (Circus), or in no well at all (Gridiron)</td></tr>
 <tr><td class="n"><span class="sw" style="background:#E08A00"></span>orange</td><td>in a well refused as <span class="mono">N/A</span> — Gridiron only; keeps its own <span class="mono">+</span> or <span class="mono">(+n)</span></td></tr>
 <tr><td class="n"><span class="sw" style="background:#5FA82B"></span>green <span class="mono">+</span></td><td>added by hand</td></tr>
@@ -405,6 +426,7 @@ nothing to the plate total, and its particles are drawn orange. Two independent 
 
 <pre>a merged mass  =  not round  AND  more than 6x one colony
 a well is N/A  =  more than half its growth area is merged mass
+                   (or ragged: below the minimum circularity)
           or  =  any ONE piece covers more than 0.15 of the well</pre>
 
 <p>The first rule judges the <strong>shape</strong> of the growth, not how much there is and not how many pieces
@@ -416,6 +438,9 @@ the watershed made. Neither of those separates the cases:</p>
 <tr><td class="n"><strong>piece shape</strong></td><td><strong>round</strong></td><td><strong>irregular</strong></td><td><strong>irregular</strong></td></tr>
 <tr><td class="n">verdict</td><td>count</td><td>refuse</td><td>refuse</td></tr>
 </table>
+<p>Growth too ragged to pass the <em>minimum circularity</em> counts nothing, and a well that is mostly that is
+refused as well. A scratch or smear in an otherwise empty well therefore reads <span class="mono">N/A</span>:
+use <em>Force to 0</em> at step 5 to clear it. One scratch beside plenty of colonies changes nothing.</p>
 <p>The second rule catches a spot that has grown out to fill its well, which is usually <em>round</em> and so
 invisible to the first. It is measured on <strong>footprint, not area, so rings are caught</strong> — an
 overgrown spot often thresholds as a ring, the rim taking the stain and the flat centre not, and judged on
@@ -424,6 +449,9 @@ area alone it slips through.</p>
 plain backstop that needs none of this arithmetic — <em>reject a well above this many colonies</em>, on the
 first screen, <strong>35 by default</strong>. A well estimated above it reports <span class="mono">N/A</span>
 whatever the shape rules made of it, because a count that high in one spot is a reading of a lawn.</p>
+<p><em>Max size</em>, also on the advanced screen, refuses a well too. A piece above it is not a colony, so it
+counts nothing, and the well holding it reports <span class="mono">N/A</span>. <em>Infinity</em>, the default,
+means no maximum.</p>
 <p>If a well is judged wrongly, the figures the rules divide are in every row of the results, so you can read
 off where the threshold should sit instead of guessing:</p>
 <pre>df["merged_share"] = df.merged_blobs / df.particles.clip(lower=1)

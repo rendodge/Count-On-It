@@ -402,6 +402,7 @@ ones, and a lawn's pieces are each much larger than one colony. So:
 ```
 a merged mass  =  not round  AND  more than 6x one colony
 a well is N/A  =  more than half its growth area is merged mass
+                   (or ragged: below the minimum circularity)
 ```
 
 The bar was a hidden 3, which is too low to mean "merged" — a clump of four
@@ -440,6 +441,11 @@ df.sort_values("largest_footprint_share")[["well", "colonies", "largest_footprin
 The share is measured against the well's **drawn rectangle**, so edge and
 corner wells — which take the border inset on one or two sides — are smaller
 than the middle ones and are judged against their own area. 0 switches it off.
+
+**Max size**, on the advanced screen, is a third. A piece above it is not a
+colony, so it counts nothing and does not affect the scale, and the well it is
+in reports `N/A`. Before 3.0.2 such a piece was dropped before counting, so a
+well holding only a lawn read 0. *Infinity* means no maximum.
 
 There is also a plain ceiling — **reject a well above this many colonies**,
 default **35**, on the first screen rather than the advanced one because it is
@@ -492,11 +498,22 @@ largest_clump, rim_streaks, notes
 `colonies` is the final number; `auto_colonies` is what the tool made of it
 before any hand correction.
 
+With *Method* set to **label only** Circus counts nothing: it crops to the
+circle, stamps the band *Not counted*, and takes a note. It writes
+`Circus-labels_YYYYMMDD-HHMMSS.csv` instead, one row per plate, and adds
+`-label` to the image name.
+
 Gridiron writes **one** file per run:
 
 - `Gridiron-wells_YYYYMMDD-HHMMSS.csv` — one row per well per plate. Written as
   each plate is accepted, so an interrupted batch still leaves its finished
   plates on disk.
+
+With *Method* set to **grid only** nothing is counted: the plate is straightened,
+cropped, gridded and stamped with the band, then step 3 of 3 takes a note or
+starts the plate over. It writes `Gridiron-grids_YYYYMMDD-HHMMSS.csv` instead,
+one row per plate, and adds `-grid` to the image name so a counted receipt of
+the same plate is never overwritten.
 
 **Which columns it has is yours to choose.** The advanced screen is followed by
 a second short screen of checkboxes, one per column. Four are ticked by
@@ -595,6 +612,11 @@ f(a >= b)                              // a comparison as an ARGUMENT:
                                        // "')' expected". `if` and `while` take
                                        // a condition; a call does not. Caught
                                        // only after it had cost two runs.
+seedAngle = applied;                   // inside a function this makes a LOCAL
+                                       // variable unless the name was declared
+                                       // with `var`. Reading a plain top-level
+                                       // variable works, so it looks fine. NOT
+                                       // caught by the linter.
 a[i] = b[i] == 1;                      // a comparison assigned into an array
                                        // ELEMENT stops the macro. Assigned to
                                        // a plain variable it is fine.

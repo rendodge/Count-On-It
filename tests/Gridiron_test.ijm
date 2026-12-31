@@ -299,6 +299,49 @@ COL_KEEP = gridColumnKeep("notes,well");
 h = gridHeader();
 check("selection order does not matter", h, "well,notes");
 
+// -- the maximum colony size ---------------------------------------------------
+check("max size: Infinity is no maximum", gridMaxArea("Infinity"), -1);
+check("max size: blank is no maximum", gridMaxArea(""), -1);
+check("max size: a number is itself", gridMaxArea(" 5000 "), 5000);
+check("max size: nonsense is no maximum", gridMaxArea("big"), -1);
+check("max size: 0 is no maximum", gridMaxArea("0"), -1);
+over = coiFlagAbove(newArray(400, 5000, 38000), 5000);
+check("max size: the limit itself is allowed", over[1], 0);
+check("max size: what is over it is flagged", over[2], 1);
+check("max size: and nothing else is", coiSum(over), 1);
+over = coiFlagAbove(newArray(400, 38000), -1);
+check("max size: no maximum flags nothing", coiSum(over), 0);
+
+// -- ragged growth -------------------------------------------------------------
+rag = gridRagged(newArray(0.2, 0.5, 0.9));
+check("ragged: below the limit is flagged", rag[0], 1);
+check("ragged: at the limit and above is not", coiSum(rag), 1);
+method = "puddle";
+rag = gridRagged(newArray(0.2, 0.5, 0.9));
+check("ragged: puddle has no such limit", coiSum(rag), 0);
+method = "watershed";
+
+// -- grid only ------------------------------------------------------------------
+// One row per plate, and the header has to name every value in it. `notes` is
+// last and is quoted when it holds a comma, so the row is read back by a plain
+// split only once the note has none.
+kept  = notes;
+notes = "smeared";
+h     = gridOnlyHeader();
+heads = split(h, ",");
+row   = gridOnlyRow("plate-one.jpg", "plate-one-COI-Receipt-grid.jpg");
+cells = split(row, ",");
+check("grid only: one value per column", cells.length, heads.length);
+check("grid only: the image is where it says", cells[2], "plate-one.jpg");
+shape = "" + cells[4] + "x" + cells[5];
+check("grid only: the grid is recorded", shape, "2x3");
+check("grid only: the note is last", cells[cells.length - 1], "smeared");
+notes = "a note, with a comma";
+row   = gridOnlyRow("plate-one.jpg", "r.jpg");
+check("grid only: a comma in a note is quoted",
+      has(row, "\"a note, with a comma\""), 1);
+notes = kept;
+
 // -- the per-well numbers on the receipt ---------------------------------------
 // Needs an image to draw on, but nothing interactive.
 newImage("receipt", "RGB black", 600, 400, 1);

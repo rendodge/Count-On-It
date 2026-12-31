@@ -1050,6 +1050,14 @@ function coiCellMaxima(values, cellOf, nCells){
 	return out;
 }
 
+function coiFlagAbove(values, limit){
+	// 1 where a value is over the limit. A limit of 0 or less is no limit.
+	out = newArray(values.length);
+	if(limit <= 0) return out;
+	for(i = 0; i < values.length; i++) if(values[i] > limit) out[i] = 1;
+	return out;
+}
+
 function coiIndicator(values, threshold){
 	// 1 where the value is strictly above the threshold, 0 elsewhere. Fed to
 	// coiCellSums to count, per well, how many particles were round enough to

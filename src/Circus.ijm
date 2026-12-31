@@ -73,7 +73,8 @@ Dialog.create("CIRCUS " + coiVersion());
 	Dialog.addChoice("Channel:", newArray("grays", "red", "green", "blue"),
 	                 coiRecall("circus.channel", "grays"));
 	Dialog.addToSameRow();
-	Dialog.addChoice("Method:", newArray("watershed", "puddle"),
+	// "label only" counts nothing: crop, band, note.
+	Dialog.addChoice("Method:", newArray("watershed", "puddle", "label only"),
 	                 coiRecall("circus.method", "watershed"));
 
 	Dialog.addString("Receipt suffix:", coiRecall("circus.suffix", "-COI-Receipt"), 14);
@@ -145,6 +146,10 @@ if(advanced){
 	longEdge    = Dialog.getNumber();
 	rimReject   = Dialog.getCheckbox();
 }
+
+labelOnly = 0;
+nSteps    = 5;
+if(method == "label only"){ labelOnly = 1; nSteps = 2; }
 
 clumpMode = "typical";
 if(startsWith(clumpPick, "same part")) clumpMode = "local";
@@ -226,12 +231,19 @@ coiPrefSet("circus.outdir", outDir);
 // A fresh file per run. Every pass over a folder is a separate attempt with
 // its own settings, and the previous one is often what you want to compare
 // against, so nothing is overwritten.
-csv = coiUniquePath(outDir, "Circus-counts_" + coiFileStamp(), ".csv");
-coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
-                 "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
-                 "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"
-                 + "auto_colonies,manual_added,clump_mode,scale_particles,scale_min_area,scale_median_area,"
-                 + "scale_max_area,largest_clump,rim_streaks,notes");
+if(labelOnly == 1){
+	// Nothing is counted, so no counts file. One row per plate holds each
+	// note in full, since the band cuts a long one short.
+	csv = coiUniquePath(outDir, "Circus-labels_" + coiFileStamp(), ".csv");
+	coiCsvStart(csv, "timestamp,version,image,receipt,plate_mm,notes");
+} else {
+	csv = coiUniquePath(outDir, "Circus-counts_" + coiFileStamp(), ".csv");
+	coiCsvStart(csv, "timestamp,tool,version,image,colonies,particles," +
+	                 "plate_x,plate_y,plate_w,plate_h,plate_mm,threshold_low,threshold_high," +
+	                 "method,channel,min_size,max_size,min_circ,max_aspect,mean_circ,open_iterations,"
+	                 + "auto_colonies,manual_added,clump_mode,scale_particles,scale_min_area,scale_median_area,"
+	                 + "scale_max_area,largest_clump,rim_streaks,notes");
+}
 
 
 // --------------------------------------------------------------- the batch --
@@ -266,6 +278,7 @@ for(n = 0; n < list.length; n++){
 
 	counter = "[" + (n+1) + "/" + list.length + "] ";
 	redo    = true;
+	notes   = "";
 
 	while(redo){
 		redo = false;
@@ -284,7 +297,10 @@ for(n = 0; n < list.length; n++){
 		coiPlaceImage(IMAGE_WIDTH);
 
 		title = getTitle();
-		notes = "";
+		// Label only keeps a typed note through a start-over. A counting run
+		// cannot: the counter writes notes of its own, and a redo may make
+		// them untrue.
+		if(labelOnly == 0) notes = "";
 
 		// --- 1. the plate ---------------------------------------------------
 		if(seedW <= 0){
@@ -296,7 +312,7 @@ for(n = 0; n < list.length; n++){
 			makeOval(seedX, seedY, seedW, seedH);
 		}
 		setTool("oval");
-		coiPanelOpen("CIRCUS", 1, 5, "Put the circle on the plate",
+		coiPanelOpen("CIRCUS", 1, nSteps, "Put the circle on the plate",
 		    counter + list[n] + "\n \n" +
 		    "TOOL   ( )   oval  (already selected)\n \n" +
 		    "Drag the circle so it sits on the plate itself,\n" +
@@ -329,6 +345,50 @@ for(n = 0; n < list.length; n++){
 
 		run("Select None");
 		coiPlaceImage(IMAGE_WIDTH);
+
+		// --- label only: the plate is finished here ---------------------------
+		if(labelOnly == 1){
+			Overlay.remove;
+			coiStampReceipt(list[n], "Not counted", BAND);
+			coiPlaceImage(IMAGE_WIDTH);
+			coiPanelOpen("CIRCUS", 2, nSteps, "Add a note, or start over",
+			    counter + list[n] + "\n" +
+			    "Cropped and labelled. Nothing is counted in\n" +
+			    "label only.\n \n" +
+			    "A note is printed bottom right on the band, and\n" +
+			    "saved in full in the labels file.\n \n" +
+			    "Start over reopens the photograph with the circle\n" +
+			    "where you left it.");
+			Dialog.addChoice("Next:", newArray("Continue", "Start over", "Save and exit"));
+			Dialog.addString("Notes:", notes, 24);
+			Dialog.show();
+			next  = Dialog.getChoice();
+			notes = Dialog.getString();
+			if(next == "Start over"){
+				redo = true;
+				continue;
+			}
+			coiStampNote(notes);
+
+			// "-label" on the end, so this never overwrites the counted
+			// receipt of the same plate.
+			receipt = File.nameWithoutExtension + suffix + "-label.jpg";
+			saveAs("Jpeg", outDir + receipt);
+			when = coiStamp();
+			row  = coiCsvEscape(when);
+			row  = row + "," + coiVersion();
+			row  = row + "," + coiCsvEscape(list[n]);
+			row  = row + "," + coiCsvEscape(receipt);
+			row  = row + "," + plateMM;
+			row  = row + "," + coiCsvEscape(notes);
+			coiCsvAppend(csv, row);
+			if(next == "Save and exit"){
+				run("Close All");
+				showStatus("CIRCUS stopped after " + (n+1) + " image(s), label only. Notes in " + csv);
+				exit();
+			}
+			continue;
+		}
 
 		// --- 2. what a colony is ----------------------------------------------
 		// Offered on every plate. OK alone keeps the current figure, so the
@@ -557,7 +617,10 @@ for(n = 0; n < list.length; n++){
 }
 
 run("Close All");
-showStatus("CIRCUS done - " + list.length + " plate(s), " + grand + " colonies. Counts in " + csv);
+if(labelOnly == 1)
+	showStatus("CIRCUS done - " + list.length + " plate(s), label only. Notes in " + csv);
+else
+	showStatus("CIRCUS done - " + list.length + " plate(s), " + grand + " colonies. Counts in " + csv);
 
 
 // ------------------------------------------------------------------ steps --

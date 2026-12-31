@@ -22,7 +22,7 @@
 // ----------------------------------------------------------------- metadata --
 
 function coiVersion(){
-	return "3.0.2";
+	return "3.1.0";
 }
 
 function coiStamp(){
@@ -337,6 +337,133 @@ function coiCsvStart(path, header){
 
 function coiCsvAppend(path, row){
 	File.append(row, path);
+}
+
+
+// ------------------------------------------------- who, when, what changed --
+// The username typed on the first screen and the photograph's capture time go
+// on every receipt and in every results file, and the changes column says what
+// a person altered. Why they altered it belongs in the notes.
+
+var COI_USER  = "";      // as typed on the first screen
+var COI_TAKEN = "";      // capture time of the photograph now open
+
+function coiUserDefault(){
+	// The last name entered, and unlike the counting settings it survives a
+	// relaunch.
+	name = coiPrefGet("username", "");
+	return name;
+}
+
+function coiUserSet(typed){
+	COI_USER = String.trim(typed);
+	coiPrefSet("username", COI_USER);
+	return COI_USER;
+}
+
+function coiLogin(){
+	// The computer account, beside the typed name: a remembered name is easily
+	// left standing for the next person.
+	login = getInfo("user.name");
+	return "" + login;
+}
+
+function coiSaveReceipt(dir, base){
+	// Never over an existing receipt: counting a plate again adds "-2" and so
+	// on. Returns the name used.
+	path = coiUniquePath(dir, base, ".jpg");
+	saveAs("Jpeg", path);
+	used = File.getName(path);
+	return used;
+}
+
+function coiChange(was, now){
+	// "0 -> N/A", or nothing when the reading is what the counter made it.
+	if("" + was == "" + now) return "";
+	return "" + was + " -> " + now;
+}
+
+function coiPlateChange(was, now, added, removed){
+	// A round plate's change. One colony added and one removed leaves the total
+	// alone but is still a change, so the edits are named as well.
+	if(removed < 0) removed = 0;
+	if(added + removed == 0 && was == now) return "";
+	return "" + was + " -> " + now + " (" + added + " added, " + removed + " removed)";
+}
+
+function coiBytes(s, at, n, big){
+	// An n-byte unsigned number out of a raw string, -1 past the end of it.
+	if(at < 0 || at + n > lengthOf(s)) return -1;
+	v = 0;
+	for(b = 0; b < n; b++){
+		if(big == 1) v = v * 256 + charCodeAt(s, at + b);
+		else         v = v * 256 + charCodeAt(s, at + n - 1 - b);
+	}
+	return v;
+}
+
+function coiTiffEntry(s, base, ifd, tag, big){
+	// Where the directory at `ifd` keeps `tag`'s value: -1 if it has no such
+	// tag, -2 if the directory lies beyond the part of the file that was read.
+	n = coiBytes(s, base + ifd, 2, big);
+	if(n < 0) return -2;
+	for(e = 0; e < n; e++){
+		at = base + ifd + 2 + 12 * e;
+		id = coiBytes(s, at, 2, big);
+		if(id < 0) return -2;
+		if(id == tag) return at + 8;
+	}
+	return -1;
+}
+
+function coiExifTaken(s){
+	// DateTimeOriginal, the moment the shutter fired. NOT the plain DateTime
+	// tag, which editing software rewrites, and not the file's own date, which
+	// copying does. "" when the photograph has none, "short" when it lies
+	// beyond the part of the file that was read.
+	//
+	// The same directory structure sits at the start of a TIFF, after "Exif"
+	// and two zero bytes in a JPEG, and after "eXIf" in a PNG.
+	nul  = fromCharCode(0);
+	base = -1;
+	if(startsWith(s, "II*" + nul) || startsWith(s, "MM" + nul + "*")) base = 0;
+	if(base < 0){
+		at = indexOf(s, "Exif" + nul + nul);
+		if(at >= 0) base = at + 6;
+	}
+	if(base < 0){
+		at = indexOf(s, "eXIf");
+		if(at >= 0) base = at + 4;
+	}
+	if(base < 0) return "";
+	big = 0;
+	if(coiBytes(s, base, 1, 1) == 77) big = 1;           // "M"
+	at = coiTiffEntry(s, base, coiBytes(s, base + 4, 4, big), 34665, big);
+	if(at == -2) return "short";
+	if(at < 0) return "";
+	at = coiTiffEntry(s, base, coiBytes(s, at, 4, big), 36867, big);
+	if(at == -2) return "short";
+	if(at < 0) return "";
+	at = base + coiBytes(s, at, 4, big);
+	if(at + 19 > lengthOf(s)) return "short";
+	t = substring(s, at, at + 19);
+	if(!matches(t, "[12][0-9]{3}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")) return "";
+	return "" + substring(t, 0, 4) + "-" + substring(t, 5, 7) + "-" + substring(t, 8, 19);
+}
+
+function coiCaptureTime(path){
+	// Said plainly when there is none, rather than passing off another date.
+	size = File.length(path);
+	part = File.openAsRawString(path, minOf(size, 262144));
+	when = coiExifTaken(part);
+	if(when == "short" && size > 262144){
+		// A TIFF may keep its directory at the far end.
+		part = File.openAsRawString(path, size);
+		when = coiExifTaken(part);
+	}
+	if(when == "" || when == "short") when = "not available";
+	COI_TAKEN = when;
+	return when;
 }
 
 
@@ -1462,7 +1589,10 @@ function coiRecolourWells(roiCell, refusedByCell, zeroedByCell){
 		} else if(nm == "-"){
 			roiManager("Set Color", "cyan");
 		} else if(nm == "+"){
-			roiManager("Set Color", "yellow");
+			// Green is one added by hand, and stays green: the receipt has to
+			// show which colonies a person put there.
+			hue = Roi.getStrokeColor;
+			if(hue != "green") roiManager("Set Color", "yellow");
 		} else if(startsWith(nm, "(+")){
 			roiManager("Set Color", "red");
 		}
@@ -1541,6 +1671,19 @@ function coiStampReceipt(label, headline, bandHeight){
 	setFont("SansSerif", round(40 * s), "plain");
 	Overlay.drawString(label + "     " + coiStamp() + "     COUNT ON-IT " + coiVersion(),
 	                   round(20 * s), h - round(20 * s));
+	// Top right of the band, above the note: who counted it, and when the
+	// photograph was taken.
+	setFont("SansSerif", round(34 * s), "plain");
+	if(COI_USER != ""){
+		by = "User: " + COI_USER;
+		Overlay.drawString(by, w - getStringWidth(by) - round(20 * s),
+		                   h - bandHeight + round(50 * s));
+	}
+	if(COI_TAKEN != ""){
+		taken = "Photo taken: " + COI_TAKEN;
+		Overlay.drawString(taken, w - getStringWidth(taken) - round(20 * s),
+		                   h - bandHeight + round(95 * s));
+	}
 	Overlay.show();
 	return h;
 }

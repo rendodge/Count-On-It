@@ -103,7 +103,7 @@ footer { margin-top: 20pt; padding-top: 6pt; border-top: 0.5pt solid #DEDCD3; fo
 <body>
 
 <h1>COUNT ON-IT</h1>
-<p class="lede">Colony counting for Fiji — installation and use. Version 3.0.2<br>
+<p class="lede">Colony counting for Fiji — installation and use. Version 3.1.0<br>
 Ren Dodge, Ludington Lab</p>
 <p class="fish">&gt;&lt;((( &deg;&gt;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;&deg; )))&gt;&lt;</p>
 
@@ -186,6 +186,7 @@ HEIC's. The files are much larger, which costs nothing here — the tools read t
 laptop display:</p>
 <table>
 <tr><th style="width:11em">Field</th><th>Default</th><th>What it does</th></tr>
+<tr><td class="n">Username</td><td>last one used</td><td>Who is counting. Printed on every receipt and written in the results</td></tr>
 <tr><td class="n">Source</td><td>Batch entire folder</td><td>Whole folder, or one image</td></tr>
 <tr><td class="n">Images from / Receipts to</td><td>&mdash;</td><td>Input folder and where receipts and CSVs are written</td></tr>
 <tr><td class="n">Rows &times; Columns</td><td>8 &times; 12</td><td>The array. Rows are lettered A&ndash;P, columns numbered</td></tr>
@@ -216,13 +217,14 @@ counted receipt. In place of the wells file the run writes
 <span class="mono">Gridiron-grids_YYYYMMDD-HHMMSS.csv</span>, one row per plate, with each note in full.</p>
 
 <h3>Choosing the results columns</h3>
-<p>The third screen is thirty-nine checkboxes, one per column the results file can hold, and it is its own
-screen rather than more rows on the advanced one for the same reason as above — thirty-nine tick boxes on a
+<p>The third screen is forty-four checkboxes, one per column the results file can hold, and it is its own
+screen rather than more rows on the advanced one for the same reason as above — forty-four tick boxes on a
 screen already twenty rows deep puts the OK button off the bottom of a laptop display.</p>
-<p>Four are ticked to begin with — <span class="mono">image</span>, <span class="mono">well</span>,
-<span class="mono">colonies</span>, <span class="mono">notes</span> — which is what a counting run is actually
+<p>Eight are ticked to begin with — <span class="mono">image</span>, <span class="mono">capture_time</span>,
+<span class="mono">well</span>, <span class="mono">colonies</span>, <span class="mono">changes</span>,
+<span class="mono">username</span>, <span class="mono">login</span>, <span class="mono">notes</span> — which is what a counting run is actually
 for. Everything else is provenance: the threshold, the method, every filter and every cut-off that produced
-the number. Tick what you want recorded. <strong>Unticking everything falls back to those four</strong>, so the
+the number. Tick what you want recorded. <strong>Unticking everything falls back to those eight</strong>, so the
 file is never written without columns.</p>
 <p>The order never changes, whichever you pick: columns are written in the fixed order of the checkboxes, so
 two runs with the same ticks give files that stack. If you are going to read the file in pandas, tick
@@ -344,8 +346,8 @@ No live steps, so every one of them uses the panel.</p>
 </table>
 
 <p>Circus has no wells, so no <span class="mono">N/A</span> and no force fields. It asks instead for the
-<strong>plate diameter in mm</strong> (88 by default) for the scale bar, and its advanced screen carries the
-rim-reflection settings described below.</p>
+<strong>plate diameter in mm</strong> (88 by default) for the scale bar, and its
+advanced screen carries the rim-reflection settings described below. <em>Username</em> works the same way.</p>
 
 <h3>Label only &mdash; no counting</h3>
 <p>For a plate you want a record of but not a count, set <em>Method</em> to <strong>label only</strong>. Put the
@@ -478,6 +480,22 @@ a missed colony can be added back by hand but a false one has to be spotted firs
 <li><strong>one CSV</strong>, stamped with the date and time, so a second pass never overwrites the first.</li>
 </ul>
 
+<h3>Who counted it, which photograph, and what was changed</h3>
+<p>Every receipt and every results file says who made it and from what, so a count can be traced back:</p>
+<table>
+<tr><th style="width:9em">Column</th><th>Holds</th></tr>
+<tr><td class="n"><span class="mono">username</span></td><td>What was typed in <em>Username</em> on the first screen. The last name is filled in for you, so check it is yours. Also printed on the receipt</td></tr>
+<tr><td class="n"><span class="mono">login</span></td><td>The computer account that ran the count, recorded without asking. If the two disagree, someone counted under another name</td></tr>
+<tr><td class="n"><span class="mono">capture_time</span></td><td>When the photograph was taken, as the camera stored it. With the file name it identifies the original. Also printed on the receipt. <em>not available</em> means the file carries no capture time, which is common after a photo has been edited, exported or sent through a messaging app</td></tr>
+<tr><td class="n"><span class="mono">changes</span></td><td>What was changed by hand. Gridiron writes it in the well&rsquo;s own row, as <span class="mono">A1: 0 -&gt; N/A</span> or <span class="mono">B7: 17 -&gt; 19</span>. Circus writes the plate, as <span class="mono">14 -&gt; 15 (2 added, 1 removed)</span>. Blank means nothing was changed</td></tr>
+</table>
+<p><strong>Say why in Notes.</strong> The change is recorded for you, the reason is not. If you redo a plate before
+accepting it, only the accepted pass is recorded.</p>
+<p>Counting a plate again never replaces its receipt: the next one is saved with
+<span class="mono">-2</span> after the name, then <span class="mono">-3</span>. The
+<span class="mono">receipt</span> column says which one belongs to which row.</p>
+
+
 <table>
 <tr><th style="width:15em">File</th><th>Holds</th></tr>
 <tr><td class="n"><span class="mono">Circus-counts_</span>&hellip;<span class="mono">.csv</span></td><td>One row per plate, with every setting that produced it</td></tr>
@@ -498,9 +516,10 @@ read needs no string handling. Then come the figures the refusal rules divide �
 <span class="mono">largest_clump</span> — the <span class="mono">override</span> column recording any well you
 overruled by hand, and the settings of the run. <span class="mono">particles_outside_wells</span> is per plate:
 how many fell in a gap, in the border, or off the grid.</p>
-<p><strong>Only the columns you ticked are written</strong>, and the four that always start ticked are
-<span class="mono">image</span>, <span class="mono">well</span>, <span class="mono">colonies</span> and
-<span class="mono">notes</span>. Everything in the paragraph above is on the results-columns screen, behind the
+<p><strong>Only the columns you ticked are written</strong>, and the eight that always start ticked are
+<span class="mono">image</span>, <span class="mono">capture_time</span>, <span class="mono">well</span>,
+<span class="mono">colonies</span>, <span class="mono">changes</span>, <span class="mono">username</span>,
+<span class="mono">login</span> and <span class="mono">notes</span>. Everything in the paragraph above is on the results-columns screen, behind the
 advanced tick box.</p>
 
 <pre>df[df.countable == 1].colonies.astype(int)</pre>
@@ -537,7 +556,7 @@ wrote the file.</p>
 </table>
 
 <footer>
-COUNT ON-IT 3.0.2 &mdash; Ren Dodge, Ludington Lab. Needs ImageJ 1.53 or newer; developed and tested on
+COUNT ON-IT 3.1.0 &mdash; Ren Dodge, Ludington Lab. Needs ImageJ 1.53 or newer; developed and tested on
 Fiji's bundled 1.54p. The developer documentation, the full rationale for every rule here, and the record of
 the plates each was established on are in the project README and
 <span class="mono">DOCUMENTATION/WF-Claude-Notebook.txt</span>.
